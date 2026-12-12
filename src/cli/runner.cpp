@@ -558,7 +558,7 @@ int pollIdeRun(Runtime& rt, long long runId) {
     std::string lastStatus;
     ApiResponse response;
     for (int attempt = 0; attempt < 240; ++attempt) {
-        response = rt.requestJson("GET", "/ide/run/" + std::to_string(runId), {}, nullptr, false);
+        response = rt.requestJson("GET", "/ide/run/" + std::to_string(runId), {}, nullptr, true);
         if (response.status < 200 || response.status >= 300) return printError(response);
 
         const std::string status = response.data.value("status", std::string());
@@ -645,19 +645,32 @@ int cmdSubmit(Runtime& rt, const Args& args) {
     } else {
         source = args.get("source-code");
     }
-    if (source.empty() && !args.has("answer-data")) {
-        throw std::runtime_error("请通过 --source-code 或 --source-file 指定代码");
+    if (source.empty() && !args.has("answer-data") && !args.has("files")) {
+        throw std::runtime_error("请通过 --source-code、--source-file、--files 或 --answer-data 指定代码或答案");
     }
     if (!source.empty()) body["source_code"] = source;
     if (args.has("answer-data")) body["answer_data"] = args.get("answer-data");
+    if (args.has("files")) {
+        const std::string rawFiles = args.get("files");
+        const std::string text = (!rawFiles.empty() && rawFiles.front() == '@') ? readTextFile(rawFiles.substr(1)) : rawFiles;
+        try {
+            body["files"] = json::parse(text);
+        } catch (const std::exception& e) {
+            throw std::runtime_error("选项 --files 不是合法 JSON: " + std::string(e.what()));
+        }
+    }
     if (args.has("contest-id")) body["contest_id"] = std::stoll(args.get("contest-id"));
+    if (args.has("virtual-contest-id")) body["virtual_contest_id"] = std::stoll(args.get("virtual-contest-id"));
+    if (args.has("exam-id")) body["exam_id"] = std::stoll(args.get("exam-id"));
+    if (args.has("homework-id")) body["homework_id"] = std::stoll(args.get("homework-id"));
+    if (args.has("homework-question-id")) body["homework_question_id"] = std::stoll(args.get("homework-question-id"));
 
     ApiResponse response = rt.requestJson("POST", "/submissions", {}, &body, true);
     if (response.status < 200 || response.status >= 300) return printError(response);
 
     const long long submissionId = response.data.value("submission_id", 0LL);
     std::cout << "提交 #" << submissionId << " 已创建。\n";
-    if (args.has("watch") && submissionId > 0) return pollSubmission(rt, submissionId, true);
+    if (args.has("watch") && parseBool(args.get("watch")) && submissionId > 0) return pollSubmission(rt, submissionId, true);
     return 0;
 }
 
@@ -688,7 +701,7 @@ int cmdIdeRun(Runtime& rt, const Args& args) {
 
     const long long runId = response.data.value("run_id", 0LL);
     std::cout << "运行 #" << runId << " 已排队。\n";
-    if (args.has("wait") && runId > 0) return pollIdeRun(rt, runId);
+    if (args.has("wait") && parseBool(args.get("wait")) && runId > 0) return pollIdeRun(rt, runId);
     return 0;
 }
 
@@ -712,6 +725,10 @@ int cmdUploadTestdataZip(Runtime& rt, const Args& args) {
 
 int cmdUploadFile(Runtime& rt, const Args& args) {
     return sendMultipart(rt, *findCommand("upload", "create"), args, "/uploads", {{"file", args.get("file")}});
+}
+
+int cmdUploadMod(Runtime& rt, const Args& args) {
+    return sendMultipart(rt, *findCommand("mod", "upload"), args, "/mods/upload", {{"file", args.get("file")}});
 }
 
 // ---------- 站点 / 配置 ----------
