@@ -36,6 +36,14 @@ class EchoHandler(BaseHTTPRequestHandler):
         except ValueError:
             parsed = {"_raw": raw}
 
+        self.server.last_request = {
+            "method": self.command,
+            "path": self.path,
+            "headers": {key.lower(): value for key, value in self.headers.items()},
+            "body": raw,
+            "json": parsed,
+        }
+
         if "/error" in self.path:
             self._send(404, {"code": 40401, "reason": "NOT_FOUND", "message": "resource not found"})
             return
@@ -46,13 +54,10 @@ class EchoHandler(BaseHTTPRequestHandler):
             })
             return
 
-        self._send(200, {
-            "method": self.command,
-            "path": self.path,
-            "headers": {key.lower(): value for key, value in self.headers.items()},
-            "body": raw,
-            "json": parsed,
-        })
+        payload = dict(self.server.last_request)
+        if self.command == "POST" and self.path.endswith("/submissions"):
+            payload["submission_id"] = 777
+        self._send(200, payload)
 
     def _send(self, code, payload):
         data = json.dumps(payload).encode("utf-8")
@@ -204,6 +209,172 @@ def main():
         assert listed.returncode == 0, listed.stderr
         assert "enc" in listed.stdout and "[私人令牌]" in listed.stdout, listed.stdout
 
+    def test_help_new_groups():
+        for grp, expected in [
+            ("homework", "homework submit"),
+            ("permission", "permission role-create"),
+            ("mod", "mod store-install"),
+        ]:
+            proc = run_cli(binary, config_dir, ["help", grp])
+            assert proc.returncode == 0, f"{grp}: {proc.stderr}"
+            assert expected in proc.stdout, proc.stdout
+
+    def test_user_submission_switch():
+        proc = run_cli(binary, config_dir, base_args("user", "submission-enabled"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "user submission-enabled")
+        assert data["method"] == "GET" and data["path"].endswith("/users/submission-enabled"), data
+
+        proc2 = run_cli(binary, config_dir, base_args("user", "set-submission-enabled", "--enabled", "false"))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "user set-submission-enabled")
+        assert data2["method"] == "PUT" and data2["path"].endswith("/users/submission-enabled"), data2
+        assert data2["json"] == {"enabled": False}, data2["json"]
+
+    def test_homework_commands():
+        proc = run_cli(binary, config_dir, base_args("homework", "submit", "--id", "3", "--qid", "12", "--answer", "A"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "homework submit")
+        assert data["method"] == "POST" and data["path"].endswith("/homeworks/3/questions/12/submit"), data
+        assert data["json"] == {"answer": "A"}, data["json"]
+
+        proc2 = run_cli(binary, config_dir, base_args(
+            "homework", "grade", "--id", "3", "--aid", "45", "--score", "8.5", "--comment", "good"
+        ))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "homework grade")
+        assert data2["method"] == "PUT" and data2["path"].endswith("/homeworks/3/answers/45/grade"), data2
+        assert data2["json"] == {"score": 8.5, "comment": "good"}, data2["json"]
+
+        proc3 = run_cli(binary, config_dir, base_args(
+            "homework", "grading", "--id", "3", "--status", "all", "--limit", "50", "--offset", "10"
+        ))
+        assert proc3.returncode == 0, proc3.stderr
+        data3 = parse_json(proc3, "homework grading")
+        assert data3["method"] == "GET" and "/homeworks/3/grading?" in data3["path"], data3
+        assert "status=all" in data3["path"] and "limit=50" in data3["path"] and "offset=10" in data3["path"], data3["path"]
+
+        proc4 = run_cli(binary, config_dir, base_args(
+            "homework", "visibility-set", "--id", "3", "--visibility", "groups", "--group-ids", "1,2"
+        ))
+        assert proc4.returncode == 0, proc4.stderr
+        data4 = parse_json(proc4, "homework visibility-set")
+        assert data4["method"] == "PUT" and data4["path"].endswith("/homeworks/3/visibility"), data4
+        assert data4["json"] == {"visibility": "groups", "group_ids": [1, 2]}, data4["json"]
+
+        proc5 = run_cli(binary, config_dir, base_args("homework", "export-csv", "--id", "3", "--scope", "all", "-o", "-"))
+        assert proc5.returncode == 0, proc5.stderr
+        assert server.last_request["method"] == "GET", server.last_request
+        assert "/homeworks/3/export.csv?scope=all" in server.last_request["path"], server.last_request["path"]
+
+    def test_permission_commands():
+        proc = run_cli(binary, config_dir, base_args(
+            "permission", "role-create", "--name", "TA", "--slug", "ta", "--priority", "30",
+            "--permissions", "problem.create,homework.grade"
+        ))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "permission role-create")
+        assert data["method"] == "POST" and data["path"].endswith("/permissions/roles"), data
+        assert data["json"] == {
+            "name": "TA",
+            "slug": "ta",
+            "priority": 30,
+            "permissions": ["problem.create", "homework.grade"],
+        }, data["json"]
+
+        proc2 = run_cli(binary, config_dir, base_args(
+            "permission", "user-set", "--user-id", "7", "--role-id", "5",
+            "--grants", "mod.store", "--denies", "problem.delete"
+        ))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "permission user-set")
+        assert data2["method"] == "PUT" and data2["path"].endswith("/permissions/users/7"), data2
+        assert data2["json"] == {
+            "role_id": 5,
+            "grants": ["mod.store"],
+            "denies": ["problem.delete"],
+        }, data2["json"]
+
+    def test_mod_commands():
+        proc = run_cli(binary, config_dir, base_args("mod", "toggle", "--mod-id", "demo_mod", "--enabled", "true"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "mod toggle")
+        assert data["method"] == "PUT" and data["path"].endswith("/mods/demo_mod/toggle"), data
+        assert data["json"] == {"enabled": True}, data["json"]
+
+        proc2 = run_cli(binary, config_dir, base_args("mod", "config", "--mod-id", "demo_mod", "--config", '{"limit":10}'))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "mod config")
+        assert data2["method"] == "PUT" and data2["path"].endswith("/mods/demo_mod/config"), data2
+        assert data2["json"] == {"config": {"limit": 10}}, data2["json"]
+
+        proc3 = run_cli(binary, config_dir, base_args("mod", "delete", "--mod-id", "demo_mod", "--drop-tables", "true"))
+        assert proc3.returncode == 0, proc3.stderr
+        data3 = parse_json(proc3, "mod delete")
+        assert data3["method"] == "DELETE" and "/mods/demo_mod?drop_tables=true" in data3["path"], data3
+
+        proc4 = run_cli(binary, config_dir, base_args(
+            "mod", "store-catalog", "--q", "hello", "--category", "tool", "--refresh", "true"
+        ))
+        assert proc4.returncode == 0, proc4.stderr
+        data4 = parse_json(proc4, "mod store-catalog")
+        assert data4["method"] == "GET" and "/mods/store/catalog?" in data4["path"], data4
+        assert "q=hello" in data4["path"] and "category=tool" in data4["path"] and "refresh=true" in data4["path"], data4["path"]
+
+        proc5 = run_cli(binary, config_dir, base_args(
+            "mod", "store-install", "--modId", "demo_mod", "--sourceId", "2", "--refresh", "true"
+        ))
+        assert proc5.returncode == 0, proc5.stderr
+        data5 = parse_json(proc5, "mod store-install")
+        assert data5["method"] == "POST" and data5["path"].endswith("/mods/store/install"), data5
+        assert data5["json"] == {"modId": "demo_mod", "sourceId": 2, "refresh": True}, data5["json"]
+
+        mod_file = os.path.join(config_dir, "demo.nmod")
+        with open(mod_file, "wb") as handle:
+            handle.write(b"PK\x03\x04demo-mod-bytes")
+        proc6 = run_cli(binary, config_dir, base_args("mod", "upload", "--file", mod_file))
+        assert proc6.returncode == 0, proc6.stderr
+        assert server.last_request["method"] == "POST", server.last_request
+        assert server.last_request["path"].endswith("/mods/upload"), server.last_request["path"]
+        assert "multipart/form-data" in server.last_request["headers"].get("content-type", ""), server.last_request["headers"]
+        assert 'name="file"; filename="demo.nmod"' in server.last_request["body"], server.last_request["body"]
+
+    def test_problem_file_io_and_submission_homework():
+        proc = run_cli(binary, config_dir, base_args(
+            "problem", "create", "--title", "FileIO", "--problem-type", "file_io",
+            "--input-file", "calc.in", "--output-file", "calc.out", "--difficulty", "3", "--is-hidden", "true"
+        ))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "problem create file_io")
+        assert data["json"]["problem_type"] == "file_io", data["json"]
+        assert data["json"]["input_file"] == "calc.in", data["json"]
+        assert data["json"]["output_file"] == "calc.out", data["json"]
+        assert data["json"]["difficulty"] == 3 and data["json"]["is_hidden"] is True, data["json"]
+
+        proc2 = run_cli(binary, config_dir, base_args(
+            "submission", "create", "--problem-id", "10", "--language", "cpp",
+            "--source-code", "int main(){}", "--homework-id", "3", "--homework-question-id", "12"
+        ))
+        assert proc2.returncode == 0, proc2.stderr
+        assert server.last_request["method"] == "POST" and server.last_request["path"].endswith("/submissions"), server.last_request
+        assert server.last_request["json"]["homework_id"] == 3, server.last_request["json"]
+        assert server.last_request["json"]["homework_question_id"] == 12, server.last_request["json"]
+
+    def test_auth_header_fixes():
+        proc = run_cli(binary, config_dir, base_args("ide", "review", "--language", "cpp", "--source-code", "int main(){}"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "ide review")
+        assert data["headers"].get("authorization") == "Bearer demo-token", data["headers"]
+
+        proc2 = run_cli(binary, config_dir, base_args("ide", "run-status", "--id", "42"))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "ide run-status")
+        assert data2["headers"].get("authorization") == "Bearer demo-token", data2["headers"]
+
+        proc3 = run_cli(binary, config_dir, base_args("upload", "get", "--filename", "note.txt", "-o", "-"))
+        assert proc3.returncode == 0, proc3.stderr
+        assert server.last_request["headers"].get("authorization") == "Bearer demo-token", server.last_request["headers"]
+
     check("--version 输出版本号", test_version)
     check("help api 显示用法", test_help_api)
     check("auth tokeninfo 解析响应", test_tokeninfo)
@@ -214,6 +385,13 @@ def main():
     check("api 404 错误处理", test_api_error)
     check("config path 输出配置目录", test_config_path)
     check("凭据加密存储与解密读取", test_credentials_encrypted)
+    check("help 显示新增分组 homework/permission/mod", test_help_new_groups)
+    check("user 代码提交总开关接口", test_user_submission_switch)
+    check("homework 作业相关命令", test_homework_commands)
+    check("permission 细化权限管理命令", test_permission_commands)
+    check("mod 模组管理与商店命令", test_mod_commands)
+    check("problem 文件 IO 字段与 submission 作业字段", test_problem_file_io_and_submission_homework)
+    check("ide/upload 鉴权头修复", test_auth_header_fixes)
 
     server.shutdown()
 

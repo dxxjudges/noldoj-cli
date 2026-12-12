@@ -39,7 +39,7 @@ noldoj auth tokeninfo
 noldoj problem list --page 1 --limit 20 --search 图论
 
 # 提交代码并等待评测结果
-noldoj submission create --problem-id 1000 --language cpp --file main.cpp --watch
+noldoj submission create --problem-id 1000 --language cpp --source-file main.cpp --watch
 ```
 
 查看帮助：
@@ -117,6 +117,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `language` | 评测语言管理 |
 | `contest` | 比赛、题目、参赛者、排行榜、队伍、查重 |
 | `exam` | 试卷、交卷、批改、成绩单 |
+| `homework` | 作业、逐题作答、批改、排行榜与成绩单 |
 | `article` | 文章与题解文章 |
 | `upload` | 文件上传与下载 |
 | `category` | 题目分类 |
@@ -129,6 +130,8 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `daily` | 每日一题与打卡 |
 | `discussion` | 讨论、回复、置顶、锁定 |
 | `message` | 私信会话 |
+| `permission` | 权限目录、角色预设与自定义角色、用户权限覆盖 |
+| `mod` | 内置 Mod 管理与模组商店 |
 | `api` | 通用接口请求（类似 `gh api`） |
 
 ---
@@ -265,7 +268,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `user profile` | 公开用户资料 |
 | `user rating` | Rating 排行榜 |
 | `user sudo-login` | 免密登录指定用户（su；仅网页端可用：该接口拒绝私人令牌） |
-| `user role` | 修改角色（su） |
+| `user role` | 修改角色（支持 `--role` 或 `--role-id`） |
 | `user ban` | 封禁用户 |
 | `user unban` | 解封用户 |
 | `user force-logout` | 强制登出 |
@@ -276,6 +279,8 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `user submit-lock-exempt` | 设置提交锁豁免（su） |
 | `user register-enabled` | 查询注册开关（su） |
 | `user set-register-enabled` | 切换注册开关（su） |
+| `user submission-enabled` | 查询代码提交总开关 |
+| `user set-submission-enabled` | 切换代码提交总开关 |
 
 ### group
 
@@ -373,6 +378,25 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `exam leaderboard` | 试卷排行榜 |
 | `exam stats` | 试卷数据统计 |
 | `exam export-csv` | 导出成绩单 CSV |
+
+### homework
+
+| 命令 | 说明 |
+| --- | --- |
+| `homework list` | 作业列表 |
+| `homework get` | 作业详情 |
+| `homework create` | 创建作业（教师+） |
+| `homework update` | 编辑作业（教师+） |
+| `homework delete` | 删除作业（教师+） |
+| `homework visibility-get` | 读取作业可见性 |
+| `homework visibility-set` | 设置作业可见性（admin+） |
+| `homework submit` | 逐题提交作答（编程题请用 `submission create --homework-id`） |
+| `homework answers` | 查看某题作答列表（教师+） |
+| `homework grade` | 批改主观题作答（教师+） |
+| `homework grading` | 批改总览列表（教师+） |
+| `homework leaderboard` | 作业排行榜 |
+| `homework stats` | 作业数据统计 |
+| `homework export-csv` | 导出作业成绩单 CSV |
 
 ### article
 
@@ -494,6 +518,42 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `message send` | 发送私信 |
 | `message read` | 标记会话已读 |
 | `message delete` | 删除单条消息 |
+
+### permission
+
+| 命令 | 说明 |
+| --- | --- |
+| `permission catalog` | 权限目录与内置预设列表 |
+| `permission roles` | 列出全部角色（内置预设与自定义角色） |
+| `permission role-create` | 创建自定义角色 |
+| `permission role-update` | 更新角色信息与权限 |
+| `permission role-reset` | 恢复内置预设出厂默认权限 |
+| `permission role-delete` | 删除自定义角色 |
+| `permission user-get` | 查询用户角色、权限覆盖与最终生效权限 |
+| `permission user-set` | 更新用户角色与单用户权限覆盖 |
+
+### mod
+
+| 命令 | 说明 |
+| --- | --- |
+| `mod public-ui` | 获取已启用 Mod 的公开导航/UI 元数据 |
+| `mod events` | 列出可用核心事件目录 |
+| `mod list` | 列出所有已发现 Mod |
+| `mod meta` | 查询单个 Mod 详情 |
+| `mod upload` | 上传安装 `.nmod` / `.zip` 模组包并热重载 |
+| `mod reload` | 热重载 `mods/` 目录 |
+| `mod toggle` | 启用或禁用指定 Mod |
+| `mod config` | 更新指定 Mod 的独立配置 JSON |
+| `mod delete` | 卸载指定 Mod（可选 `--drop-tables` 清理数据表） |
+| `mod store-sources` | 列出模组商店源 |
+| `mod store-source-add` | 添加模组商店源（支持 GitHub / Gitee / 自定义） |
+| `mod store-source-update` | 更新模组商店源 |
+| `mod store-source-delete` | 删除模组商店源 |
+| `mod store-sources-reset` | 恢复官方模组商店源 |
+| `mod store-catalog` | 浏览模组商店目录 |
+| `mod store-install` | 从模组商店安装模组（`--modId`、`--sourceId`、`--refresh`） |
+
+> 单个 Mod 动态注册的命名空间接口（`/api/v1/mods/<modId>/*`）可直接通过 `noldoj api /mods/<modId>/...` 调用。
 
 ---
 

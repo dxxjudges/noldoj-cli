@@ -58,19 +58,24 @@ std::vector<CommandSpec> buildTable() {
 
     // ===== problems =====
     t.push_back({"problem", "list", "GET", "/problems", AuthMode::Optional,
-                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search"), Q("tag")}, nullptr, false, "", "题目列表"});
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search"), Q("tag"), Q("tags"),
+                  Q("category"), Q("difficulty"), Q("sort"), Q("order")}, nullptr, false, "", "题目列表"});
     t.push_back({"problem", "get", "GET", "/problems/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "题目详情"});
     t.push_back({"problem", "create", "POST", "/problems", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("description"), B("input-desc"), B("output-desc"), B("hint"),
-                  B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int), B("problem-type"), B("compare-mode"),
+                 {B("title", FlagType::String, true), B("description"), B("background"), B("input-desc"), B("output-desc"), B("hint"),
+                  B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int), B("problem-type"),
+                  B("input-file"), B("output-file"), B("compare-mode"),
                   B("real-number-tolerance", FlagType::Json), B("spj-code"), B("allowed-languages", FlagType::StrList),
-                  B("is-public", FlagType::Bool), B("provider"), B("samples", FlagType::Json),
+                  B("is-public", FlagType::Bool), B("is-hidden", FlagType::Bool), B("provider"),
+                  B("subtask-mode"), B("difficulty", FlagType::Int), B("samples", FlagType::Json),
                   B("sample-input"), B("sample-output")}, nullptr, false, "", "创建题目（教师+）"});
     t.push_back({"problem", "update", "PUT", "/problems/:id", AuthMode::Required,
-                 {P("id", FlagType::Int), B("title"), B("description"), B("input-desc"), B("output-desc"), B("hint"),
-                  B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int), B("problem-type"), B("compare-mode"),
+                 {P("id", FlagType::Int), B("title"), B("description"), B("background"), B("input-desc"), B("output-desc"), B("hint"),
+                  B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int), B("problem-type"),
+                  B("input-file"), B("output-file"), B("compare-mode"),
                   B("real-number-tolerance", FlagType::Json), B("spj-code"), B("allowed-languages", FlagType::StrList),
-                  B("is-public", FlagType::Bool), B("provider"), B("samples", FlagType::Json),
+                  B("is-public", FlagType::Bool), B("is-hidden", FlagType::Bool), B("provider"),
+                  B("subtask-mode"), B("difficulty", FlagType::Int), B("samples", FlagType::Json),
                   B("sample-input"), B("sample-output")}, nullptr, false, "", "更新题目（教师+）"});
     t.push_back({"problem", "delete", "DELETE", "/problems/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除题目（教师+）"});
     t.push_back({"problem", "reindex", "PUT", "/problems/:id/reindex", AuthMode::Required, {P("id", FlagType::Int), B("new-id", FlagType::Int, true)}, nullptr, false, "", "题目重编号（admin+）"});
@@ -83,14 +88,15 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"problem", "testcase-add", "POST", "/problems/:id/testcases", AuthMode::Required,
                  {P("id", FlagType::Int), B("test-cases", FlagType::Json, true)}, nullptr, false, "", "批量添加测试点"});
     t.push_back({"problem", "testcase-update", "PUT", "/problems/:id/testcases/:tcid", AuthMode::Required,
-                 {P("id", FlagType::Int), P("tcid", FlagType::Int), B("input-data"), B("output-data"), B("score", FlagType::Float), B("sort-order", FlagType::Int)}, nullptr, false, "", "更新测试点"});
+                 {P("id", FlagType::Int), P("tcid", FlagType::Int), B("input-data"), B("output-data"), B("score", FlagType::Float),
+                  B("group-id", FlagType::Int), B("sort-order", FlagType::Int), B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int)}, nullptr, false, "", "更新测试点"});
     t.push_back({"problem", "testcase-delete", "DELETE", "/problems/:id/testcases/:tcid", AuthMode::Required,
                  {P("id", FlagType::Int), P("tcid", FlagType::Int)}, nullptr, false, "", "删除测试点"});
     t.push_back({"problem", "testcase-clear", "DELETE", "/problems/:id/testcases", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除全部测试点"});
     t.push_back({"problem", "testcase-group", "PUT", "/problems/:id/testcases/:tcid/group", AuthMode::Required,
                  {P("id", FlagType::Int), P("tcid", FlagType::Int), B("group-id", FlagType::Int)}, nullptr, false, "", "设置测试点所属分组"});
     t.push_back({"problem", "batch-testcases", "PUT", "/problems/:id/batch-testcases", AuthMode::Required,
-                 {P("id", FlagType::Int), B("testcases", FlagType::Json, true)}, nullptr, false, "", "批量更新测试点"});
+                 {P("id", FlagType::Int), B("score", FlagType::Float), B("time-limit", FlagType::Int), B("memory-limit", FlagType::Int), B("testcases", FlagType::Json)}, nullptr, false, "", "批量更新测试点"});
     t.push_back({"problem", "testdata-list", "GET", "/problems/:id/testdata", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "查看测试点列表"});
     t.push_back({"problem", "testdata-upload", "POST", "/problems/:id/testdata", AuthMode::Required,
                  {P("id", FlagType::Int), B("file", FlagType::String, true)}, &cmdUploadTestdata, false, "", "上传测试数据（name.in/name.out）"});
@@ -114,8 +120,8 @@ std::vector<CommandSpec> buildTable() {
                  {P("id", FlagType::Int), B("article-id", FlagType::Int, true), B("sort-order", FlagType::Int), B("show-after-contest", FlagType::Bool)}, nullptr, false, "", "链接文章为题解"});
     t.push_back({"problem", "solution-remove", "DELETE", "/problems/:id/solutions/:sid", AuthMode::Required,
                  {P("id", FlagType::Int), P("sid", FlagType::Int)}, nullptr, false, "", "移除题解"});
-    t.push_back({"problem", "discussions", "GET", "/problems/:id/discussions", AuthMode::None,
-                 {P("id", FlagType::Int), Q("page", FlagType::Int)}, nullptr, false, "", "题目讨论列表"});
+    t.push_back({"problem", "discussions", "GET", "/problems/:id/discussions", AuthMode::Optional,
+                 {P("id", FlagType::Int), Q("page", FlagType::Int), Q("size", FlagType::Int)}, nullptr, false, "", "题目讨论列表"});
     t.push_back({"problem", "ac-submissions", "GET", "/problems/:id/ac-submissions", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "通过代码列表"});
     t.push_back({"problem", "hint", "POST", "/problems/:id/hint", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "AI 提示（AI Hint）"});
     t.push_back({"problem", "plagiarism-check", "POST", "/problems/:id/plagiarism-check", AuthMode::Required,
@@ -128,16 +134,20 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"tag", "create", "POST", "/tags", AuthMode::Required, {B("name", FlagType::String, true), B("color")}, nullptr, false, "", "创建标签（教师+）"});
     t.push_back({"tag", "update", "PUT", "/tags/:id", AuthMode::Required, {P("id", FlagType::Int), B("name"), B("color")}, nullptr, false, "", "更新标签"});
     t.push_back({"tag", "delete", "DELETE", "/tags/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除标签"});
-    t.push_back({"tag", "problem-get", "GET", "/tags/problem/:problem-id", AuthMode::None, {P("problem-id", FlagType::Int)}, nullptr, false, "", "获取题目标签"});
+    t.push_back({"tag", "problem-get", "GET", "/tags/problem/:problem-id", AuthMode::Optional, {P("problem-id", FlagType::Int)}, nullptr, false, "", "获取题目标签"});
     t.push_back({"tag", "problem-set", "POST", "/tags/problem/:problem-id", AuthMode::Required, {P("problem-id", FlagType::Int), B("tag-ids", FlagType::IntList)}, nullptr, false, "", "设置题目标签"});
 
     // ===== submissions =====
     t.push_back({"submission", "list", "GET", "/submissions", AuthMode::Required,
-                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("user-id", FlagType::Int), Q("problem-id", FlagType::Int), Q("status")}, nullptr, false, "", "提交列表"});
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("user-id", FlagType::Int), Q("username"),
+                  Q("problem-id", FlagType::Int), Q("status"), Q("score-min", FlagType::Float), Q("score-max", FlagType::Float)}, nullptr, false, "", "提交列表"});
     t.push_back({"submission", "get", "GET", "/submissions/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "提交详情"});
     t.push_back({"submission", "create", "POST", "/submissions", AuthMode::Required,
                  {B("problem-id", FlagType::Int, true), B("language"), B("source-code"), B("source-file"),
-                  B("answer-data"), B("contest-id", FlagType::Int), B("watch", FlagType::Bool)}, &cmdSubmit, false, "", "提交代码"});
+                  B("files", FlagType::Json), B("answer-data"), B("contest-id", FlagType::Int),
+                  B("virtual-contest-id", FlagType::Int), B("exam-id", FlagType::Int),
+                  B("homework-id", FlagType::Int), B("homework-question-id", FlagType::Int),
+                  B("watch", FlagType::Bool)}, &cmdSubmit, false, "", "提交代码"});
     t.push_back({"submission", "delete", "DELETE", "/submissions/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除提交（admin+）"});
     t.push_back({"submission", "detail", "GET", "/submissions/:id/detail", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "提交详细信息"});
     t.push_back({"submission", "diff", "GET", "/submissions/:id/diff", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "与上次提交对比"});
@@ -147,29 +157,32 @@ std::vector<CommandSpec> buildTable() {
 
     // ===== ide =====
     t.push_back({"ide", "languages", "GET", "/ide/languages", AuthMode::None, {}, nullptr, false, "", "可用语言列表"});
-    t.push_back({"ide", "review", "POST", "/ide/review", AuthMode::None, {B("language", FlagType::String, true), B("source-code", FlagType::String, true)}, nullptr, false, "", "AI 代码安全审查"});
+    t.push_back({"ide", "review", "POST", "/ide/review", AuthMode::Required, {B("language", FlagType::String, true), B("source-code", FlagType::String, true)}, nullptr, false, "", "AI 代码安全审查"});
     t.push_back({"ide", "run", "POST", "/ide/run", AuthMode::Required,
                  {B("language", FlagType::String, true), B("source-code"), B("source-file"), B("stdin"), B("stdin-file"),
                   B("wait", FlagType::Bool)}, &cmdIdeRun, false, "", "运行代码（--wait 自动轮询）"});
-    t.push_back({"ide", "run-status", "GET", "/ide/run/:id", AuthMode::None, {P("id", FlagType::Int)}, nullptr, false, "", "查询运行状态"});
+    t.push_back({"ide", "run-status", "GET", "/ide/run/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "查询运行状态"});
 
     // ===== users =====
     t.push_back({"user", "list", "GET", "/users", AuthMode::Required,
                  {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search"), Q("role")}, nullptr, false, "", "用户列表（admin+）"});
     t.push_back({"user", "get", "GET", "/users/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "用户管理详情（admin+）"});
     t.push_back({"user", "create", "POST", "/users", AuthMode::Required,
-                 {B("username", FlagType::String, true), B("password", FlagType::String, true), B("nickname"), B("role")}, nullptr, false, "", "创建用户（su）"});
+                 {B("username", FlagType::String, true), B("password", FlagType::String, true), B("nickname"), B("role"), B("role-id", FlagType::Int)}, nullptr, false, "", "创建用户（su）"});
     t.push_back({"user", "delete", "DELETE", "/users/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除用户（su）"});
     t.push_back({"user", "me", "GET", "/users/me", AuthMode::Required, {}, nullptr, false, "", "当前用户信息"});
     t.push_back({"user", "update-me", "PUT", "/users/me", AuthMode::Required,
                  {B("nickname"), B("signature"), B("bio"), B("hide-rating", FlagType::Bool), B("hide-achievements", FlagType::Bool),
-                  B("hide-dashboard", FlagType::Bool), B("hide-favorites", FlagType::Bool), B("preferred-language")}, nullptr, false, "", "更新个人资料"});
+                  B("hide-dashboard", FlagType::Bool), B("hide-favorites", FlagType::Bool), B("public-code", FlagType::Bool),
+                  B("preferred-language")}, nullptr, false, "", "更新个人资料"});
     t.push_back({"user", "my-virtual-contests", "GET", "/users/me/virtual-contests", AuthMode::Required, {}, nullptr, false, "", "我的虚拟比赛"});
     t.push_back({"user", "profile", "GET", "/users/:id/profile", AuthMode::None, {P("id", FlagType::Int)}, nullptr, false, "", "公开用户资料"});
-    t.push_back({"user", "rating", "GET", "/users/rating", AuthMode::None, {Q("page", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "Rating 排行榜"});
+    t.push_back({"user", "rating", "GET", "/users/rating", AuthMode::Optional,
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("show-hidden", FlagType::Int)}, nullptr, false, "", "Rating 排行榜"});
     t.push_back({"user", "sudo-login", "POST", "/users/sudo-login", AuthMode::Required,
                  {B("user-id", FlagType::Int, true)}, &cmdSudoLogin, false, "", "免密登录指定用户（su）"});
-    t.push_back({"user", "role", "PUT", "/users/:id/role", AuthMode::Required, {P("id", FlagType::Int), B("role", FlagType::String, true)}, nullptr, false, "", "修改角色（su）"});
+    t.push_back({"user", "role", "PUT", "/users/:id/role", AuthMode::Required,
+                 {P("id", FlagType::Int), B("role"), B("role-id", FlagType::Int)}, nullptr, false, "", "修改角色（支持 --role 或 --role-id）"});
     t.push_back({"user", "ban", "POST", "/users/:id/ban", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "封禁用户"});
     t.push_back({"user", "unban", "POST", "/users/:id/unban", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "解封用户"});
     t.push_back({"user", "force-logout", "POST", "/users/:id/force-logout", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "强制登出"});
@@ -186,6 +199,9 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"user", "register-enabled", "GET", "/users/register-enabled", AuthMode::Required, {}, nullptr, false, "", "查询注册开关（su）"});
     t.push_back({"user", "set-register-enabled", "PUT", "/users/register-enabled", AuthMode::Required,
                  {B("enabled", FlagType::Bool, true)}, nullptr, false, "", "切换注册开关（su）"});
+    t.push_back({"user", "submission-enabled", "GET", "/users/submission-enabled", AuthMode::Required, {}, nullptr, false, "", "查询代码提交总开关"});
+    t.push_back({"user", "set-submission-enabled", "PUT", "/users/submission-enabled", AuthMode::Required,
+                 {B("enabled", FlagType::Bool, true)}, nullptr, false, "", "切换代码提交总开关"});
 
     // ===== groups =====
     t.push_back({"group", "list", "GET", "/groups", AuthMode::Required, {}, nullptr, false, "", "全部用户组（admin+）"});
@@ -220,19 +236,22 @@ std::vector<CommandSpec> buildTable() {
                  {B("name", FlagType::String, true), B("display-name", FlagType::String, true), B("compile-cmd"),
                   B("run-cmd", FlagType::String, true), B("extension", FlagType::String, true)}, nullptr, false, "", "添加语言（su）"});
     t.push_back({"language", "update", "PUT", "/languages/:id", AuthMode::Required,
-                 {P("id", FlagType::Int), B("name"), B("display-name"), B("compile-cmd"), B("run-cmd"), B("extension")}, nullptr, false, "", "更新语言"});
+                 {P("id", FlagType::Int), B("name"), B("display-name"), B("compile-cmd"), B("run-cmd"), B("extension"), B("is-enabled", FlagType::Bool)}, nullptr, false, "", "更新语言"});
     t.push_back({"language", "delete", "DELETE", "/languages/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除语言"});
 
     // ===== contests =====
-    t.push_back({"contest", "list", "GET", "/contests", AuthMode::Optional, {}, nullptr, false, "", "比赛列表"});
+    t.push_back({"contest", "list", "GET", "/contests", AuthMode::Optional,
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search")}, nullptr, false, "", "比赛列表"});
     t.push_back({"contest", "get", "GET", "/contests/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "比赛详情"});
     t.push_back({"contest", "create", "POST", "/contests", AuthMode::Required,
                  {B("title", FlagType::String, true), B("description"), B("start-time", FlagType::String, true),
                   B("end-time", FlagType::String, true), B("is-virtual", FlagType::Int), B("freeze-minutes", FlagType::Int),
-                  B("is-hidden", FlagType::Int), B("stats-public", FlagType::Int)}, nullptr, false, "", "创建比赛（教师+）"});
+                  B("is-hidden", FlagType::Int), B("stats-public", FlagType::Int), B("team-mode", FlagType::Int),
+                  B("max-team-size", FlagType::Int)}, nullptr, false, "", "创建比赛（教师+）"});
     t.push_back({"contest", "update", "PUT", "/contests/:id", AuthMode::Required,
                  {P("id", FlagType::Int), B("title"), B("description"), B("start-time"), B("end-time"), B("is-virtual", FlagType::Int),
-                  B("freeze-minutes", FlagType::Int), B("is-hidden", FlagType::Int), B("stats-public", FlagType::Int)}, nullptr, false, "", "更新比赛"});
+                  B("freeze-minutes", FlagType::Int), B("is-hidden", FlagType::Int), B("stats-public", FlagType::Int),
+                  B("team-mode", FlagType::Int), B("max-team-size", FlagType::Int)}, nullptr, false, "", "更新比赛"});
     t.push_back({"contest", "delete", "DELETE", "/contests/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除比赛"});
     t.push_back({"contest", "visibility-get", "GET", "/contests/:id/visibility", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "读取比赛可见性"});
     t.push_back({"contest", "visibility-set", "PUT", "/contests/:id/visibility", AuthMode::Required,
@@ -250,12 +269,12 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"contest", "leaderboard", "GET", "/contests/:id/leaderboard", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "比赛排行榜"});
     t.push_back({"contest", "stats", "GET", "/contests/:id/stats", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "比赛数据统计"});
     t.push_back({"contest", "unfreeze", "POST", "/contests/:id/unfreeze", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "解除排行榜冻结"});
-    t.push_back({"contest", "announcements", "GET", "/contests/:id/announcements", AuthMode::None, {P("id", FlagType::Int)}, nullptr, false, "", "比赛内公告"});
+    t.push_back({"contest", "announcements", "GET", "/contests/:id/announcements", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "比赛内公告"});
     t.push_back({"contest", "virtual-start", "POST", "/contests/:id/virtual-start", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "发起虚拟参赛"});
     t.push_back({"contest", "plagiarism-check", "POST", "/contests/:id/plagiarism-check", AuthMode::Required,
                  {P("id", FlagType::Int), B("threshold", FlagType::Int), B("min-submissions", FlagType::Int)}, nullptr, false, "", "比赛一键查重"});
-    t.push_back({"contest", "discussions", "GET", "/contests/:id/discussions", AuthMode::None,
-                 {P("id", FlagType::Int), Q("page", FlagType::Int)}, nullptr, false, "", "比赛讨论列表"});
+    t.push_back({"contest", "discussions", "GET", "/contests/:id/discussions", AuthMode::Optional,
+                 {P("id", FlagType::Int), Q("page", FlagType::Int), Q("size", FlagType::Int)}, nullptr, false, "", "比赛讨论列表"});
     t.push_back({"contest", "export-csv", "GET", "/contests/:id/export.csv", AuthMode::Optional,
                  {P("id", FlagType::Int), Q("scope")}, nullptr, true, "contest_{id}.csv", "导出排行榜 CSV"});
     t.push_back({"contest", "teams", "GET", "/contests/:id/teams", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "队伍列表"});
@@ -269,8 +288,10 @@ std::vector<CommandSpec> buildTable() {
                  {P("id", FlagType::Int), P("tid", FlagType::Int)}, nullptr, false, "", "解散队伍"});
 
     // ===== exams =====
-    t.push_back({"exam", "list", "GET", "/exams", AuthMode::None, {}, nullptr, false, "", "试卷列表"});
-    t.push_back({"exam", "get", "GET", "/exams/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "试卷详情"});
+    t.push_back({"exam", "list", "GET", "/exams", AuthMode::Optional,
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search")}, nullptr, false, "", "试卷列表"});
+    t.push_back({"exam", "get", "GET", "/exams/:id", AuthMode::Optional,
+                 {P("id", FlagType::Int), Q("show-answers", FlagType::Bool)}, nullptr, false, "", "试卷详情"});
     t.push_back({"exam", "create", "POST", "/exams", AuthMode::Required,
                  {B("title", FlagType::String, true), B("description"), B("time-limit", FlagType::Int), B("pass-score", FlagType::Float),
                   B("max-attempts", FlagType::Int), B("show-answer", FlagType::Int), B("is-public", FlagType::Int),
@@ -303,28 +324,60 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"exam", "leaderboard", "GET", "/exams/:id/leaderboard", AuthMode::Optional,
                  {P("id", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "试卷排行榜"});
     t.push_back({"exam", "stats", "GET", "/exams/:id/stats", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "试卷数据统计"});
-    t.push_back({"exam", "export-csv", "GET", "/exams/:id/export.csv", AuthMode::Required,
+    t.push_back({"exam", "export-csv", "GET", "/exams/:id/export.csv", AuthMode::Optional,
                  {P("id", FlagType::Int), Q("scope")}, nullptr, true, "exam_{id}.csv", "导出成绩单 CSV"});
+
+    // ===== homeworks =====
+    t.push_back({"homework", "list", "GET", "/homeworks", AuthMode::Optional,
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search")}, nullptr, false, "", "作业列表"});
+    t.push_back({"homework", "get", "GET", "/homeworks/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "作业详情"});
+    t.push_back({"homework", "create", "POST", "/homeworks", AuthMode::Required,
+                 {B("title", FlagType::String, true), B("description"), B("start-time"), B("end-time"),
+                  B("pass-score", FlagType::Float), B("is-public", FlagType::Bool), B("is-hidden", FlagType::Bool),
+                  B("leaderboard-enabled", FlagType::Bool), B("stats-public", FlagType::Bool),
+                  B("questions", FlagType::Json)}, nullptr, false, "", "创建作业（教师+）"});
+    t.push_back({"homework", "update", "PUT", "/homeworks/:id", AuthMode::Required,
+                 {P("id", FlagType::Int), B("title"), B("description"), B("start-time"), B("end-time"),
+                  B("pass-score", FlagType::Float), B("is-public", FlagType::Bool), B("is-hidden", FlagType::Bool),
+                  B("leaderboard-enabled", FlagType::Bool), B("stats-public", FlagType::Bool),
+                  B("questions", FlagType::Json)}, nullptr, false, "", "编辑作业（教师+）"});
+    t.push_back({"homework", "delete", "DELETE", "/homeworks/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除作业（教师+）"});
+    t.push_back({"homework", "visibility-get", "GET", "/homeworks/:id/visibility", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "读取作业可见性"});
+    t.push_back({"homework", "visibility-set", "PUT", "/homeworks/:id/visibility", AuthMode::Required,
+                 {P("id", FlagType::Int), B("visibility", FlagType::String, true), B("group-ids", FlagType::IntList)}, nullptr, false, "", "设置作业可见性（admin+）"});
+    t.push_back({"homework", "submit", "POST", "/homeworks/:id/questions/:qid/submit", AuthMode::Required,
+                 {P("id", FlagType::Int), P("qid", FlagType::Int), B("answer", FlagType::String, true)}, nullptr, false, "", "逐题提交作答（编程题请用 submission create --homework-id）"});
+    t.push_back({"homework", "answers", "GET", "/homeworks/:id/questions/:qid/answers", AuthMode::Required,
+                 {P("id", FlagType::Int), P("qid", FlagType::Int), Q("status"), Q("limit", FlagType::Int), Q("offset", FlagType::Int)}, nullptr, false, "", "查看某题作答列表（教师+）"});
+    t.push_back({"homework", "grade", "PUT", "/homeworks/:id/answers/:aid/grade", AuthMode::Required,
+                 {P("id", FlagType::Int), P("aid", FlagType::Int), B("score", FlagType::Float, true), B("comment")}, nullptr, false, "", "批改主观题作答（教师+）"});
+    t.push_back({"homework", "grading", "GET", "/homeworks/:id/grading", AuthMode::Required,
+                 {P("id", FlagType::Int), Q("status"), Q("limit", FlagType::Int), Q("offset", FlagType::Int)}, nullptr, false, "", "批改总览列表（教师+）"});
+    t.push_back({"homework", "leaderboard", "GET", "/homeworks/:id/leaderboard", AuthMode::Optional,
+                 {P("id", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "作业排行榜"});
+    t.push_back({"homework", "stats", "GET", "/homeworks/:id/stats", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "作业数据统计"});
+    t.push_back({"homework", "export-csv", "GET", "/homeworks/:id/export.csv", AuthMode::Optional,
+                 {P("id", FlagType::Int), Q("scope")}, nullptr, true, "homework_{id}.csv", "导出作业成绩单 CSV"});
 
     // ===== articles =====
     t.push_back({"article", "list", "GET", "/articles", AuthMode::Optional,
-                 {Q("page", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "文章列表"});
+                 {Q("page", FlagType::Int), Q("limit", FlagType::Int), Q("search")}, nullptr, false, "", "文章列表"});
     t.push_back({"article", "get", "GET", "/articles/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "文章详情"});
     t.push_back({"article", "create", "POST", "/articles", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("content"), B("provider"), B("is-published", FlagType::Int)}, nullptr, false, "", "发布文章（教师+）"});
+                 {B("title", FlagType::String, true), B("content"), B("provider"), B("is-published", FlagType::Int), B("is-hidden", FlagType::Int)}, nullptr, false, "", "发布文章（教师+）"});
     t.push_back({"article", "update", "PUT", "/articles/:id", AuthMode::Required,
-                 {P("id", FlagType::Int), B("title"), B("content"), B("provider"), B("is-published", FlagType::Int)}, nullptr, false, "", "编辑文章"});
+                 {P("id", FlagType::Int), B("title"), B("content"), B("provider"), B("is-published", FlagType::Int), B("is-hidden", FlagType::Int)}, nullptr, false, "", "编辑文章"});
     t.push_back({"article", "delete", "DELETE", "/articles/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除文章"});
 
     // ===== uploads =====
     t.push_back({"upload", "list", "GET", "/uploads", AuthMode::Required, {Q("page", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "文件列表（教师+）"});
     t.push_back({"upload", "create", "POST", "/uploads", AuthMode::Required, {B("file", FlagType::String, true)}, &cmdUploadFile, false, "", "上传文件（教师+）"});
-    t.push_back({"upload", "get", "GET", "/uploads/:filename", AuthMode::None, {P("filename")}, nullptr, true, "{filename}", "下载/访问文件"});
+    t.push_back({"upload", "get", "GET", "/uploads/:filename", AuthMode::Required, {P("filename")}, nullptr, true, "{filename}", "下载/访问文件"});
     t.push_back({"upload", "delete", "DELETE", "/uploads/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除文件（admin+）"});
 
     // ===== categories =====
-    t.push_back({"category", "list", "GET", "/categories", AuthMode::None, {}, nullptr, false, "", "分类列表"});
-    t.push_back({"category", "get", "GET", "/categories/:id", AuthMode::None, {P("id", FlagType::Int)}, nullptr, false, "", "分类详情"});
+    t.push_back({"category", "list", "GET", "/categories", AuthMode::Optional, {}, nullptr, false, "", "分类列表"});
+    t.push_back({"category", "get", "GET", "/categories/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "分类详情"});
     t.push_back({"category", "create", "POST", "/categories", AuthMode::Required, {B("name", FlagType::String, true)}, nullptr, false, "", "创建分类（admin+）"});
     t.push_back({"category", "update", "PUT", "/categories/:id", AuthMode::Required, {P("id", FlagType::Int), B("name")}, nullptr, false, "", "更新分类"});
     t.push_back({"category", "delete", "DELETE", "/categories/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除分类"});
@@ -334,20 +387,22 @@ std::vector<CommandSpec> buildTable() {
                  {P("id", FlagType::Int), P("pid", FlagType::Int)}, nullptr, false, "", "把题目移出分类"});
 
     // ===== announcements =====
-    t.push_back({"announcement", "list", "GET", "/announcements", AuthMode::None, {Q("type")}, nullptr, false, "", "公告列表"});
-    t.push_back({"announcement", "get", "GET", "/announcements/:id", AuthMode::None, {P("id", FlagType::Int)}, nullptr, false, "", "公告详情"});
+    t.push_back({"announcement", "list", "GET", "/announcements", AuthMode::None,
+                 {Q("type"), Q("page", FlagType::Int), Q("size", FlagType::Int)}, nullptr, false, "", "公告列表"});
+    t.push_back({"announcement", "get", "GET", "/announcements/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "公告详情"});
     t.push_back({"announcement", "create", "POST", "/announcements", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("content"), B("type"), B("pinned", FlagType::Bool)}, nullptr, false, "", "创建公告（教师+）"});
+                 {B("title", FlagType::String, true), B("content"), B("type"), B("contest-id", FlagType::Int), B("pinned", FlagType::Bool)}, nullptr, false, "", "创建公告（教师+）"});
     t.push_back({"announcement", "update", "PUT", "/announcements/:id", AuthMode::Required,
-                 {P("id", FlagType::Int), B("title"), B("content"), B("pinned", FlagType::Bool)}, nullptr, false, "", "更新公告"});
+                 {P("id", FlagType::Int), B("title"), B("content"), B("type"), B("contest-id", FlagType::Int), B("pinned", FlagType::Bool)}, nullptr, false, "", "更新公告"});
     t.push_back({"announcement", "delete", "DELETE", "/announcements/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除公告"});
 
     // ===== problem sets =====
-    t.push_back({"problemset", "list", "GET", "/problem-sets", AuthMode::Optional, {}, nullptr, false, "", "题单列表"});
+    t.push_back({"problemset", "list", "GET", "/problem-sets", AuthMode::Optional,
+                 {Q("page", FlagType::Int), Q("size", FlagType::Int)}, nullptr, false, "", "题单列表"});
     t.push_back({"problemset", "mine", "GET", "/problem-sets/mine", AuthMode::Required, {}, nullptr, false, "", "我创建的题单"});
     t.push_back({"problemset", "get", "GET", "/problem-sets/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "题单详情"});
     t.push_back({"problemset", "create", "POST", "/problem-sets", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("description"), B("is-public", FlagType::Int), B("problemIds", FlagType::IntList)}, nullptr, false, "", "创建题单"});
+                 {B("title", FlagType::String, true), B("description"), B("is-public", FlagType::Int), B("type"), B("problemIds", FlagType::IntList)}, nullptr, false, "", "创建题单"});
     t.push_back({"problemset", "update", "PUT", "/problem-sets/:id", AuthMode::Required,
                  {P("id", FlagType::Int), B("title"), B("description"), B("is-public", FlagType::Int)}, nullptr, false, "", "更新题单信息"});
     t.push_back({"problemset", "delete", "DELETE", "/problem-sets/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除题单"});
@@ -389,7 +444,8 @@ std::vector<CommandSpec> buildTable() {
     // ===== discussions =====
     t.push_back({"discussion", "get", "GET", "/discussions/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "讨论详情"});
     t.push_back({"discussion", "create", "POST", "/discussions", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("content", FlagType::String, true), B("problem-id", FlagType::Int), B("contest-id", FlagType::Int)}, nullptr, false, "", "创建讨论"});
+                 {B("title", FlagType::String, true), B("content", FlagType::String, true), B("problem-id", FlagType::Int),
+                  B("contest-id", FlagType::Int), B("is-official", FlagType::Bool)}, nullptr, false, "", "创建讨论"});
     t.push_back({"discussion", "update", "PUT", "/discussions/:id", AuthMode::Required,
                  {P("id", FlagType::Int), B("title"), B("content"), B("pinned", FlagType::Bool), B("locked", FlagType::Bool), B("is-official", FlagType::Bool)}, nullptr, false, "", "更新讨论"});
     t.push_back({"discussion", "delete", "DELETE", "/discussions/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除讨论"});
@@ -413,6 +469,52 @@ std::vector<CommandSpec> buildTable() {
                  {B("to"), B("receiver-id", FlagType::Int), B("content", FlagType::String, true)}, nullptr, false, "", "发送私信"});
     t.push_back({"message", "read", "PUT", "/messages/:username/read", AuthMode::Required, {P("username")}, nullptr, false, "", "标记会话已读"});
     t.push_back({"message", "delete", "DELETE", "/messages/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除单条消息"});
+
+    // ===== permissions =====
+    t.push_back({"permission", "catalog", "GET", "/permissions/catalog", AuthMode::Required, {}, nullptr, false, "", "权限目录与内置预设列表"});
+    t.push_back({"permission", "roles", "GET", "/permissions/roles", AuthMode::Required, {}, nullptr, false, "", "列出全部角色（内置预设与自定义角色）"});
+    t.push_back({"permission", "role-create", "POST", "/permissions/roles", AuthMode::Required,
+                 {B("name", FlagType::String, true), B("slug"), B("description"), B("priority", FlagType::Int),
+                  B("permissions", FlagType::StrList)}, nullptr, false, "", "创建自定义角色"});
+    t.push_back({"permission", "role-update", "PUT", "/permissions/roles/:id", AuthMode::Required,
+                 {P("id", FlagType::Int), B("name"), B("description"), B("priority", FlagType::Int),
+                  B("permissions", FlagType::StrList)}, nullptr, false, "", "更新角色信息与权限"});
+    t.push_back({"permission", "role-reset", "POST", "/permissions/roles/:id/reset", AuthMode::Required,
+                 {P("id", FlagType::Int)}, nullptr, false, "", "恢复内置预设出厂默认权限"});
+    t.push_back({"permission", "role-delete", "DELETE", "/permissions/roles/:id", AuthMode::Required,
+                 {P("id", FlagType::Int)}, nullptr, false, "", "删除自定义角色"});
+    t.push_back({"permission", "user-get", "GET", "/permissions/users/:user-id", AuthMode::Required,
+                 {P("user-id", FlagType::Int)}, nullptr, false, "", "查询用户角色、权限覆盖与最终生效权限"});
+    t.push_back({"permission", "user-set", "PUT", "/permissions/users/:user-id", AuthMode::Required,
+                 {P("user-id", FlagType::Int), B("role"), B("role-id", FlagType::Int),
+                  B("grants", FlagType::StrList), B("denies", FlagType::StrList)}, nullptr, false, "", "更新用户角色与单用户权限覆盖"});
+
+    // ===== mods =====
+    t.push_back({"mod", "public-ui", "GET", "/mods/public/ui", AuthMode::Optional, {}, nullptr, false, "", "获取已启用 Mod 的公开导航/UI 元数据"});
+    t.push_back({"mod", "events", "GET", "/mods/events", AuthMode::Required, {}, nullptr, false, "", "列出可用核心事件目录"});
+    t.push_back({"mod", "list", "GET", "/mods", AuthMode::Required, {}, nullptr, false, "", "列出所有已发现 Mod"});
+    t.push_back({"mod", "meta", "GET", "/mods/:mod-id/meta", AuthMode::Required, {P("mod-id")}, nullptr, false, "", "查询单个 Mod 详情"});
+    t.push_back({"mod", "upload", "POST", "/mods/upload", AuthMode::Required,
+                 {B("file", FlagType::String, true)}, &cmdUploadMod, false, "", "上传安装 .nmod/.zip 模组包并热重载"});
+    t.push_back({"mod", "reload", "POST", "/mods/reload", AuthMode::Required, {}, nullptr, false, "", "热重载 mods/ 目录"});
+    t.push_back({"mod", "toggle", "PUT", "/mods/:mod-id/toggle", AuthMode::Required,
+                 {P("mod-id"), B("enabled", FlagType::Bool, true)}, nullptr, false, "", "启用或禁用指定 Mod"});
+    t.push_back({"mod", "config", "PUT", "/mods/:mod-id/config", AuthMode::Required,
+                 {P("mod-id"), B("config", FlagType::Json, true)}, nullptr, false, "", "更新指定 Mod 的独立配置 JSON"});
+    t.push_back({"mod", "delete", "DELETE", "/mods/:mod-id", AuthMode::Required,
+                 {P("mod-id"), Q("drop-tables", FlagType::Bool)}, nullptr, false, "", "卸载指定 Mod（可选 --drop-tables 清理表）"});
+    t.push_back({"mod", "store-sources", "GET", "/mods/store/sources", AuthMode::Required, {}, nullptr, false, "", "列出模组商店源"});
+    t.push_back({"mod", "store-source-add", "POST", "/mods/store/sources", AuthMode::Required,
+                 {B("name", FlagType::String, true), B("url", FlagType::String, true)}, nullptr, false, "", "添加模组商店源（支持 GitHub/Gitee/自定义）"});
+    t.push_back({"mod", "store-source-update", "PUT", "/mods/store/sources/:id", AuthMode::Required,
+                 {P("id", FlagType::Int), B("name"), B("url"), B("enabled", FlagType::Bool)}, nullptr, false, "", "更新模组商店源"});
+    t.push_back({"mod", "store-source-delete", "DELETE", "/mods/store/sources/:id", AuthMode::Required,
+                 {P("id", FlagType::Int)}, nullptr, false, "", "删除模组商店源"});
+    t.push_back({"mod", "store-sources-reset", "POST", "/mods/store/sources/reset", AuthMode::Required, {}, nullptr, false, "", "恢复官方模组商店源"});
+    t.push_back({"mod", "store-catalog", "GET", "/mods/store/catalog", AuthMode::Required,
+                 {Q("q"), Q("category"), Q("refresh", FlagType::Bool)}, nullptr, false, "", "浏览模组商店目录"});
+    t.push_back({"mod", "store-install", "POST", "/mods/store/install", AuthMode::Required,
+                 {B("modId", FlagType::String, true), B("sourceId", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
 
     return t;
 }

@@ -20,6 +20,7 @@ int cmdImportProblem(Runtime&, const Args&);
 int cmdUploadTestdata(Runtime&, const Args&);
 int cmdUploadTestdataZip(Runtime&, const Args&);
 int cmdUploadFile(Runtime&, const Args&);
+int cmdUploadMod(Runtime&, const Args&);
 
 // 站点 / 配置
 int cmdSiteList(Runtime&, const Args&);
