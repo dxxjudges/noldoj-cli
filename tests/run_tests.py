@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 # 控制台可能不是 UTF-8（例如 Windows 上的 cp1252），统一改成 UTF-8 并容错，
 # 避免中文测试名在输出时抛出 UnicodeEncodeError。
@@ -46,6 +47,20 @@ class EchoHandler(BaseHTTPRequestHandler):
 
         if "/error" in self.path:
             self._send(404, {"code": 40401, "reason": "NOT_FOUND", "message": "resource not found"})
+            return
+        if "/paginated" in self.path:
+            params = parse_qs(urlparse(self.path).query)
+            page = int(params.get("page", ["1"])[0])
+            limit = int(params.get("limit", ["2"])[0])
+            self.server.page_calls += 1
+            total = 5
+            start = (page - 1) * limit
+            items = [{"n": index} for index in range(start + 1, min(start + limit, total) + 1)]
+            self._send(200, {"code": 0, "data": items, "page": page, "pageSize": limit, "total": total})
+            return
+        if "/plain" in self.path:
+            self.server.plain_calls += 1
+            self._send(200, {"code": 0, "data": [{"a": 1}]})
             return
         if "/auth/tokeninfo" in self.path:
             self._send(200, {
@@ -105,6 +120,8 @@ def main():
         return 2
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), EchoHandler)
+    server.page_calls = 0
+    server.plain_calls = 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
     site = f"http://127.0.0.1:{port}"
@@ -152,7 +169,7 @@ def main():
         assert data["headers"].get("authorization") == "Bearer demo-token", data["headers"]
 
     def test_api_post_typed():
-        proc = run_cli(binary, config_dir, base_args("api", "/echo", "-X", "POST", "-F", "count=3", "-F", "ok=true", "-f", "name=alice"))
+        proc = run_cli(binary, config_dir, base_args("api", "/echo", "-X", "POST", "-f", "count=3", "-f", "ok=true", "-F", "name=alice"))
         assert proc.returncode == 0, proc.stderr
         data = parse_json(proc, "api POST")
         assert data["method"] == "POST", data
@@ -208,6 +225,69 @@ def main():
         listed = run_cli(binary, enc_dir, ["site", "list"])
         assert listed.returncode == 0, listed.stderr
         assert "enc" in listed.stdout and "[私人令牌]" in listed.stdout, listed.stdout
+
+    def test_api_field_short_flags():
+        proc = run_cli(binary, config_dir, base_args(
+            "api", "/shortflags", "-X", "POST", "-f", "count=3", "-F", "label=3"
+        ))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "api -f/-F")
+        assert data["json"] == {"count": 3, "label": "3"}, data["json"]
+
+    def test_api_paginate():
+        server.page_calls = 0
+        proc = run_cli(binary, config_dir, base_args("api", "/paginated", "--paginate", "-F", "limit=2"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "api --paginate")
+        assert data == [{"n": 1}, {"n": 2}, {"n": 3}, {"n": 4}, {"n": 5}], data
+        assert server.page_calls == 3, f"应按 3 页请求，实际 {server.page_calls}"
+
+    def test_api_paginate_single_page():
+        server.plain_calls = 0
+        proc = run_cli(binary, config_dir, base_args("api", "/plain", "--paginate"))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "api --paginate 不分页")
+        assert data == {"code": 0, "data": [{"a": 1}]}, data
+        assert server.plain_calls == 1, f"不分页接口应只请求一次，实际 {server.plain_calls}"
+
+    def test_api_jq():
+        proc = run_cli(binary, config_dir, base_args("api", "/auth/tokeninfo", "--jq", ".token.scopes"))
+        assert proc.returncode == 0, proc.stderr
+        assert parse_json(proc, "jq .token.scopes") == ["read", "write"], proc.stdout
+
+        proc2 = run_cli(binary, config_dir, base_args(
+            "api", "/auth/tokeninfo", "--jq", ".user | {name: .username, role}"
+        ))
+        assert proc2.returncode == 0, proc2.stderr
+        assert parse_json(proc2, "jq 对象构造") == {"name": "tester", "role": "user"}, proc2.stdout
+
+    def test_api_jq_with_paginate():
+        server.page_calls = 0
+        proc = run_cli(binary, config_dir, base_args(
+            "api", "/paginated", "--paginate", "-F", "limit=2", "--jq", ".[] | .n"
+        ))
+        assert proc.returncode == 0, proc.stderr
+        assert parse_json(proc, "jq + paginate") == [1, 2, 3, 4, 5], proc.stdout
+
+    def test_input_unified():
+        proc = run_cli(binary, config_dir, base_args(
+            "api", "/inline", "-X", "POST", "--input", '{"a":1,"b":"x"}'
+        ))
+        assert proc.returncode == 0, proc.stderr
+        assert parse_json(proc, "input 内联 JSON")["json"] == {"a": 1, "b": "x"}, proc.stdout
+
+        body_file = os.path.join(config_dir, "body.json")
+        with open(body_file, "w", encoding="utf-8") as handle:
+            handle.write('{"enabled": true}')
+        proc2 = run_cli(binary, config_dir, base_args("user", "set-submission-enabled", "--input", body_file))
+        assert proc2.returncode == 0, proc2.stderr
+        assert server.last_request["json"] == {"enabled": True}, server.last_request["json"]
+
+        proc3 = run_cli(binary, config_dir, base_args(
+            "user", "set-submission-enabled", "--body-json", '{"enabled": false}'
+        ))
+        assert proc3.returncode == 0, proc3.stderr
+        assert server.last_request["json"] == {"enabled": False}, server.last_request["json"]
 
     def test_help_new_groups():
         for grp, expected in [
@@ -322,12 +402,12 @@ def main():
         assert "q=hello" in data4["path"] and "category=tool" in data4["path"] and "refresh=true" in data4["path"], data4["path"]
 
         proc5 = run_cli(binary, config_dir, base_args(
-            "mod", "store-install", "--modId", "demo_mod", "--sourceId", "2", "--refresh", "true"
+            "mod", "store-install", "--mod-id", "demo_mod", "--source-id", "2", "--refresh", "true"
         ))
         assert proc5.returncode == 0, proc5.stderr
         data5 = parse_json(proc5, "mod store-install")
         assert data5["method"] == "POST" and data5["path"].endswith("/mods/store/install"), data5
-        assert data5["json"] == {"modId": "demo_mod", "sourceId": 2, "refresh": True}, data5["json"]
+        assert data5["json"] == {"mod_id": "demo_mod", "source_id": 2, "refresh": True}, data5["json"]
 
         mod_file = os.path.join(config_dir, "demo.nmod")
         with open(mod_file, "wb") as handle:
@@ -382,6 +462,12 @@ def main():
     check("api POST 类型化字段", test_api_post_typed)
     check("api 自定义头与 --include", test_api_header_and_include)
     check("api --input 读取标准输入", test_api_stdin_body)
+    check("api -f 类型化 / -F 字符串", test_api_field_short_flags)
+    check("api --paginate 聚合多页", test_api_paginate)
+    check("api --paginate 不分页只请求一次", test_api_paginate_single_page)
+    check("api --jq 字段过滤与对象构造", test_api_jq)
+    check("api --jq 作用于分页聚合结果", test_api_jq_with_paginate)
+    check("--input 统一请求体入口（内联/文件/旧别名）", test_input_unified)
     check("api 404 错误处理", test_api_error)
     check("config path 输出配置目录", test_config_path)
     check("凭据加密存储与解密读取", test_credentials_encrypted)

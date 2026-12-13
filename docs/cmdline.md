@@ -61,8 +61,9 @@ noldoj --version           # 显示版本号
 | `--site <name\|url>` | 选择站点。可填配置中的站点名，也可直接写完整 URL（如 `https://oj.example.com`） |
 | `--access-token <token>` | 本次调用临时覆盖私人令牌，不写入本地配置；值为 `noldoj_pat_...`，首尾空白会被自动去除 |
 | `--config-dir <path>` | 覆盖配置目录（默认 `~/.noldoj-cli`，Windows 为 `%USERPROFILE%\.noldoj-cli`） |
-| `--body-json <json>` | 直接指定请求体 JSON，可与命令的字段选项合并 |
-| `--body-json-file <file>` | 从文件读取请求体 JSON |
+| `--input <JSON\|文件\|->` | 统一请求体入口：JSON 字符串、文件路径或 `-`（标准输入），与命令的字段选项合并 |
+| `--body-json <json>` | 等价于 `--input <json>`（旧写法，保留兼容） |
+| `--body-json-file <file>` | 等价于 `--input <file>`（旧写法，保留兼容） |
 | `-o, --output <path>` | 把输出写入文件；`-` 表示标准输出 |
 | `--raw` | 输出紧凑 JSON（默认带缩进） |
 | `--verbose` | 打印请求与响应摘要，便于排查 |
@@ -92,6 +93,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 ## 输出与退出码
 
 - 默认以缩进 JSON 输出到标准输出；`--raw` 输出单行紧凑 JSON。
+- 请求体统一用 `--input`（支持 JSON 字符串 / 文件 / 标准输入）；`--body-json`、`--body-json-file` 为等价旧写法。
 - 支持 `@文件` 形式的字段值（如 `--description @readme.md`），以及 `--output` 下载文件。
 - 退出码：`0` 成功或显示帮助；`1` 请求失败、参数错误或认证失败（错误信息输出到标准错误）。
 
@@ -373,7 +375,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `exam submit` | 交卷 |
 | `exam submission` | 考生答卷详情 |
 | `exam submissions` | 试卷提交列表（教师） |
-| `exam grade` | 手动批改（`--body-json` 传分数） |
+| `exam grade` | 手动批改（`--input` 传分数 JSON） |
 | `exam ai-grade` | AI 批改 |
 | `exam leaderboard` | 试卷排行榜 |
 | `exam stats` | 试卷数据统计 |
@@ -551,7 +553,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `mod store-source-delete` | 删除模组商店源 |
 | `mod store-sources-reset` | 恢复官方模组商店源 |
 | `mod store-catalog` | 浏览模组商店目录 |
-| `mod store-install` | 从模组商店安装模组（`--modId`、`--sourceId`、`--refresh`） |
+| `mod store-install` | 从模组商店安装模组（`--mod-id`、`--source-id`、`--refresh`） |
 
 > 单个 Mod 动态注册的命名空间接口（`/api/v1/mods/<modId>/*`）可直接通过 `noldoj api /mods/<modId>/...` 调用。
 
@@ -567,16 +569,26 @@ noldoj api <路径> [选项]
 
 **路径规则**：路径是相对站点的。`/auth/tokeninfo`、`auth/tokeninfo`、`/api/v1/auth/tokeninfo` 三种写法等价，工具会自动去掉 `/api/v1` 前缀。
 
-**方法规则**：默认使用 GET。当出现 `-f` / `-F` 字段或 `--input` 时默认改为 POST，可通过 `-X` 显式指定。
+**方法规则**：默认使用 GET。当出现 `--field`（`-f`）、`--raw-field`（`-F`）字段或 `--input` 时默认改为 POST；`--paginate` 在未显式指定方法时按 GET 处理。显式 `-X` 仅覆盖默认方法时必要。
+
+> **破坏性变更**：`-f` 与 `-F` 的语义已与 `gh api` 对齐——`-f, --field` 为类型化字段，`-F, --raw-field` 为字符串字段，与旧版相反。旧脚本中需要按数字/布尔解析的字段改用 `-f`，需要保留字符串的字段改用 `-F`。
+
+**字段规则**：`--field` 的值按 JSON 解析（数字、布尔、`null`、数组、对象），解析失败按字符串处理；`--raw-field` 始终按字符串。GET/HEAD/DELETE/OPTIONS 的字段进入查询参数，其余方法进入 JSON 请求体。
 
 | 选项 | 说明 |
 | --- | --- |
 | `-X, --method <方法>` | 指定 HTTP 方法：GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS |
-| `-f, --raw-field k=v` | 追加字符串字段，可重复。GET/HEAD/DELETE 作为查询参数，其余方法作为 JSON 请求体 |
-| `-F, --field k=v` | 追加类型化字段，可重复。数字、布尔、`null`、数组会按 JSON 解析 |
+| `-f, --field k=v` | 追加类型化字段，可重复。数字、布尔、`null`、数组会按 JSON 解析 |
+| `-F, --raw-field k=v` | 追加字符串字段，可重复。GET/HEAD/DELETE 作为查询参数，其余方法作为 JSON 请求体 |
 | `-H, --header "K: V"` | 追加请求头，可重复，可覆盖默认的 `Content-Type` / `Accept` |
-| `--input <文件\|->` | 用文件或标准输入的内容作为原始请求体（`-` 表示标准输入） |
-| `-i, --include` | 同时输出响应状态行与响应头 |
+| `--input <JSON\|文件\|->` | 统一请求体入口：JSON 字符串、文件路径或 `-`（标准输入），可与 `-X` 组合 |
+| `--paginate` | 自动翻页直到取完，输出逐页拼接后的 JSON 数组；仅 GET |
+| `--jq <表达式>` | 内置字段过滤，支持 `.a.b`、`[]`、`\|`、`{k, k2: 表达式}` 与字面量；对 `--paginate` 的聚合结果执行 |
+| `-i, --include` | 同全局 `-i, --include` |
+
+**`--paginate` 行为**：从响应体的 `page` / `pageSize` / `total`（或 `currentPage`、`limit`、`totalCount`、`hasNext` 等等价字段）推断终止条件；起始页与每页条数沿用 `-F page=`、`-F limit=`。响应没有任何分页字段时视为不分页，只请求一次并原样输出，不会循环。
+
+**`--jq` 与 `--raw` 的关系**：`--jq` 直接输出过滤后的结果，不需要再叠加 `--raw` 才能取到数据；`--raw` 仅控制输出是否紧凑。
 
 示例：
 
@@ -585,10 +597,22 @@ noldoj api <路径> [选项]
 noldoj api /auth/tokeninfo
 
 # GET 查询参数
-noldoj api -X GET /problems -f page=1 -f limit=20
+noldoj api /problems -F page=1 -F limit=20
 
-# POST 提交 JSON 请求体（-F 会做类型转换）
-noldoj api /problems -X POST -F title=示例 -F is_public=true -F time_limit=1000
+# POST 提交 JSON 请求体（-f 会做类型转换；有字段即默认 POST）
+noldoj api /problems -f title=示例 -f is_public=true -f time_limit=1000
+
+# 自动翻页：每页 100 条，输出聚合数组
+noldoj api /problems --paginate -F limit=100
+
+# 自动翻页并直接保存到文件
+noldoj api /contests/42/submissions --paginate -o subs.json
+
+# 字段过滤
+noldoj api /auth/tokeninfo --jq '.scopes'
+
+# 过滤并构造对象
+noldoj api /mods --jq '.data[] | {name, version, mixins: .mixinCount}'
 
 # 查看响应头
 noldoj api /problems/1 -i
@@ -618,7 +642,7 @@ noldoj problem testdata-zip --id 1001 --file testdata.zip
 noldoj submission create --problem-id 1001 --language cpp --file main.cpp --watch
 
 # 4. 使用通用请求访问未封装接口
-noldoj api -X GET /contests -f page=1 --raw
+noldoj api -X GET /contests -F page=1 --raw
 
 # 5. 导出数据
 noldoj contest export-csv --id 42 -o leaderboard.csv

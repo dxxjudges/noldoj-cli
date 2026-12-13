@@ -514,7 +514,7 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"mod", "store-catalog", "GET", "/mods/store/catalog", AuthMode::Required,
                  {Q("q"), Q("category"), Q("refresh", FlagType::Bool)}, nullptr, false, "", "浏览模组商店目录"});
     t.push_back({"mod", "store-install", "POST", "/mods/store/install", AuthMode::Required,
-                 {B("modId", FlagType::String, true), B("sourceId", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
+                 {B("mod-id", FlagType::String, true), B("source-id", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
 
     return t;
 }
@@ -564,19 +564,23 @@ void printHelp(const std::string& group) {
                   << "  noldoj api <路径> [选项]  直接向接口发起请求（类似 gh api）\n\n"
                   << "  路径为站点相对路径，例如 /auth/tokeninfo；也可写成 auth/tokeninfo\n"
                   << "  或带前缀的 /api/v1/auth/tokeninfo（会自动去掉该前缀）。\n"
-                  << "  默认方法为 GET；带 -f/-F 字段或 --input 时默认 POST。\n\n"
+                  << "  默认方法为 GET；带 -f/-F 字段或 --input 时默认 POST；--paginate 未指定方法时按 GET。\n\n"
                   << "  选项:\n"
                   << "    -X, --method <方法>     指定 HTTP 方法（GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS）\n"
-                  << "    -f, --raw-field k=v     追加字符串字段（可重复）；GET/HEAD/DELETE 作为查询参数，其余作为 JSON 请求体\n"
-                  << "    -F, --field k=v         追加类型化字段（可重复）；数字/布尔/null/数组按 JSON 解析\n"
+                  << "    -f, --field k=v         追加类型化字段（可重复）；数字/布尔/null/数组按 JSON 解析\n"
+                  << "    -F, --raw-field k=v     追加字符串字段（可重复）；GET/HEAD/DELETE 作为查询参数，其余作为 JSON 请求体\n"
                   << "    -H, --header \"K: V\"     追加请求头（可重复，可覆盖默认的 Content-Type / Accept）\n"
-                  << "    --input <文件|->        用文件或标准输入的内容作为原始请求体\n"
+                  << "    --input <JSON|文件|->   统一请求体入口：JSON 字符串、文件路径或标准输入（-）\n"
+                  << "    --paginate              自动翻页并输出聚合后的 JSON 数组（仅 GET）\n"
+                  << "    --jq <表达式>           内置字段过滤：.a.b、[]、|、{k, k2: .v}、字面量\n"
                   << "    -i, --include           同时输出响应状态行与响应头\n\n"
                   << "  全局选项 --site / --access-token / --raw / --verbose / -o 同样适用。\n\n"
                   << "  示例:\n"
                   << "    noldoj api /auth/tokeninfo\n"
-                  << "    noldoj api -X GET /problems -f page=1 -f limit=20\n"
-                  << "    noldoj api /problems -X POST -F title=示例 -F is_public=true\n"
+                  << "    noldoj api -X GET /problems -F page=1 -F limit=20\n"
+                  << "    noldoj api /problems -f title=示例 -f is_public=true\n"
+                  << "    noldoj api /problems --paginate -F limit=100\n"
+                  << "    noldoj api /auth/tokeninfo --jq '.scopes'\n"
                   << "    noldoj api /problems/1 -i\n"
                   << "    cat body.json | noldoj api /problems --input -\n";
         return;

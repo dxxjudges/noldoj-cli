@@ -37,6 +37,14 @@ std::string readStdin() {
     return std::string(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
 }
 
+// --input 的统一取值规则："-" 读标准输入；存在的文件读文件；其余按 JSON 文本处理。
+std::string readInputPayload(const std::string& input) {
+    if (input == "-") return readStdin();
+    std::error_code ec;
+    if (fs::is_regular_file(input, ec)) return readTextFile(input);
+    return input;
+}
+
 void writeBinaryFile(const std::string& path, const std::string& content) {
     const fs::path target(path);
     if (target.has_parent_path()) fs::create_directories(target.parent_path());
@@ -209,11 +217,13 @@ Invocation parseInvocation(int argc, char** argv) {
             continue;
         }
         if (arg == "-f") {
-            inv.commandFlags.emplace_back("raw-field", takeValue(i, "raw-field"));
+            // -f 为类型化字段（与 gh api 对齐）
+            inv.commandFlags.emplace_back("field", takeValue(i, "field"));
             continue;
         }
         if (arg == "-F") {
-            inv.commandFlags.emplace_back("field", takeValue(i, "field"));
+            // -F 为字符串字段（与 gh api 对齐）
+            inv.commandFlags.emplace_back("raw-field", takeValue(i, "raw-field"));
             continue;
         }
         if (arg == "-H") {
@@ -244,10 +254,13 @@ Invocation parseInvocation(int argc, char** argv) {
             else if (name == "raw") inv.opts.raw = true;
             else if (name == "verbose") inv.opts.verbose = true;
             else if (name == "include") inv.opts.includeHeaders = true;
+            else if (name == "paginate") inv.opts.paginate = true;
             else if (name == "yes" || name == "y") inv.opts.yes = true;
+            else if (name == "jq") inv.opts.jq = valueFor(name);
             else if (name == "input") {
                 // --input 的值可能是 "-"（标准输入），必须强制消费下一个参数
-                inv.commandFlags.emplace_back("input", inlineValue ? *inlineValue : takeValue(i, "input"));
+                inv.opts.input = inlineValue ? *inlineValue : takeValue(i, "input");
+                inv.opts.inputSet = true;
             }
             else {
                 std::string value;
@@ -265,7 +278,7 @@ Invocation parseInvocation(int argc, char** argv) {
     return inv;
 }
 
-Args parseCommandFlags(const CommandSpec& spec, const Invocation& inv) {
+Args parseCommandFlags(const CommandSpec& spec, const Invocation& inv, bool bodyProvided) {
     Args args;
     args.positional = inv.words.size() > 2 ? std::vector<std::string>(inv.words.begin() + 2, inv.words.end())
                                           : std::vector<std::string>();
@@ -288,9 +301,10 @@ Args parseCommandFlags(const CommandSpec& spec, const Invocation& inv) {
     }
 
     for (const auto& flag : spec.flags) {
-        if (flag.required && !args.has(flag.name)) {
-            throw std::runtime_error("缺少必填选项 --" + flag.name);
-        }
+        if (!flag.required || args.has(flag.name)) continue;
+        // 通过 --input 等方式直接提供请求体时，允许省略必填的请求体选项
+        if (bodyProvided && flag.place == FlagPlace::Body) continue;
+        throw std::runtime_error("缺少必填选项 --" + flag.name);
     }
     return args;
 }
@@ -419,27 +433,40 @@ int runGeneric(Runtime& rt, const CommandSpec& spec, const Args& args) {
 
     json body = json::object();
     bool hasBody = false;
-    if (!rt.opts.bodyJson.empty()) {
+    if (rt.opts.inputSet) {
+        // 统一入口：JSON 字符串 / 文件 / 标准输入
+        json parsed;
         try {
-            body = json::parse(rt.opts.bodyJson);
+            parsed = json::parse(readInputPayload(rt.opts.input));
         } catch (const std::exception& e) {
-            throw std::runtime_error("--body-json 不是合法 JSON: " + std::string(e.what()));
+            throw std::runtime_error("--input 不是合法 JSON: " + std::string(e.what()));
         }
-        if (!body.is_object()) throw std::runtime_error("--body-json 必须是 JSON 对象");
+        if (!parsed.is_object()) throw std::runtime_error("--input 必须是 JSON 对象");
+        body = parsed;
         hasBody = true;
-    }
-    if (!rt.opts.bodyJsonFile.empty()) {
-        const std::string text = readTextFile(rt.opts.bodyJsonFile);
-        json extra;
-        try {
-            extra = json::parse(text);
-        } catch (const std::exception& e) {
-            throw std::runtime_error("--body-json-file 不是合法 JSON: " + std::string(e.what()));
+    } else {
+        if (!rt.opts.bodyJson.empty()) {
+            try {
+                body = json::parse(rt.opts.bodyJson);
+            } catch (const std::exception& e) {
+                throw std::runtime_error("--body-json 不是合法 JSON: " + std::string(e.what()));
+            }
+            if (!body.is_object()) throw std::runtime_error("--body-json 必须是 JSON 对象");
+            hasBody = true;
         }
-        if (!extra.is_object()) throw std::runtime_error("--body-json-file 必须是 JSON 对象");
-        if (!hasBody) body = json::object();
-        for (auto it = extra.begin(); it != extra.end(); ++it) body[it.key()] = it.value();
-        hasBody = true;
+        if (!rt.opts.bodyJsonFile.empty()) {
+            const std::string text = readTextFile(rt.opts.bodyJsonFile);
+            json extra;
+            try {
+                extra = json::parse(text);
+            } catch (const std::exception& e) {
+                throw std::runtime_error("--body-json-file 不是合法 JSON: " + std::string(e.what()));
+            }
+            if (!extra.is_object()) throw std::runtime_error("--body-json-file 必须是 JSON 对象");
+            if (!hasBody) body = json::object();
+            for (auto it = extra.begin(); it != extra.end(); ++it) body[it.key()] = it.value();
+            hasBody = true;
+        }
     }
     for (const auto& flag : spec.flags) {
         if (flag.place != FlagPlace::Body || !args.has(flag.name)) continue;
@@ -897,7 +924,7 @@ std::pair<std::string, std::string> parseHeader(const std::string& raw) {
     return {trim(raw.substr(0, colon)), trim(raw.substr(colon + 1))};
 }
 
-// -F/--field 的值优先按 JSON 解析，解析失败则按普通字符串处理。
+// -f/--field 的值优先按 JSON 解析，解析失败则按普通字符串处理。
 json parseTypedValue(const std::string& value) {
     if (value.empty()) return std::string();
     try {
@@ -907,12 +934,210 @@ json parseTypedValue(const std::string& value) {
     }
 }
 
+// ---------- 内置 jq 子集 ----------
+// 支持：字段访问 .a.b、数组迭代 []、管道 |、对象构造 {k, k2: 表达式}、字面量。
+
+std::vector<std::string> jqSplitTopLevel(const std::string& text, char separator) {
+    std::vector<std::string> parts;
+    std::string current;
+    int depth = 0;
+    bool inString = false;
+    char quote = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (inString) {
+            current.push_back(c);
+            if (c == '\\' && i + 1 < text.size()) {
+                current.push_back(text[++i]);
+                continue;
+            }
+            if (c == quote) inString = false;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            inString = true;
+            quote = c;
+            current.push_back(c);
+            continue;
+        }
+        if (c == '(' || c == '[' || c == '{') ++depth;
+        if (c == ')' || c == ']' || c == '}') --depth;
+        if (c == separator && depth == 0) {
+            parts.push_back(current);
+            current.clear();
+            continue;
+        }
+        current.push_back(c);
+    }
+    parts.push_back(current);
+    return parts;
+}
+
+std::size_t jqFindTopLevel(const std::string& text, char needle) {
+    int depth = 0;
+    bool inString = false;
+    char quote = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (inString) {
+            if (c == '\\') {
+                ++i;
+                continue;
+            }
+            if (c == quote) inString = false;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            inString = true;
+            quote = c;
+            continue;
+        }
+        if (c == '(' || c == '[' || c == '{') ++depth;
+        if (c == ')' || c == ']' || c == '}') --depth;
+        if (c == needle && depth == 0) return i;
+    }
+    return std::string::npos;
+}
+
+struct JqSegment {
+    std::string key;      // 空表示当前值本身
+    bool iterate = false; // 段后是否跟随 []
+};
+
+std::vector<JqSegment> jqParsePath(const std::string& text) {
+    if (text.empty() || text.front() != '.') throw std::runtime_error("jq 路径需以 . 开头: " + text);
+    std::vector<JqSegment> segments;
+    std::size_t i = 1;
+    while (i < text.size()) {
+        if (text[i] == '.') {
+            ++i;
+            continue;
+        }
+        std::string key;
+        while (i < text.size()) {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
+            if (std::isalnum(c) || text[i] == '_' || text[i] == '-') {
+                key.push_back(text[i]);
+                ++i;
+            } else {
+                break;
+            }
+        }
+        bool iterate = false;
+        while (i + 1 < text.size() && text[i] == '[' && text[i + 1] == ']') {
+            iterate = true;
+            i += 2;
+        }
+        if (key.empty() && !iterate) {
+            throw std::runtime_error("无法解析的 jq 路径: " + text);
+        }
+        segments.push_back({key, iterate});
+    }
+    return segments;
+}
+
+std::vector<json> jqApplyPath(const std::vector<json>& input, const std::vector<JqSegment>& path) {
+    std::vector<json> current = input;
+    for (const auto& segment : path) {
+        std::vector<json> next;
+        for (const auto& value : current) {
+            json target = value;
+            if (!segment.key.empty()) {
+                if (target.is_object() && target.contains(segment.key)) {
+                    target = target[segment.key];
+                } else {
+                    target = nullptr;
+                }
+            }
+            if (!segment.iterate) {
+                next.push_back(target);
+            } else if (target.is_array()) {
+                for (const auto& item : target) next.push_back(item);
+            } else if (target.is_object()) {
+                for (auto it = target.begin(); it != target.end(); ++it) next.push_back(it.value());
+            } else {
+                next.push_back(target);
+            }
+        }
+        current = next;
+    }
+    return current;
+}
+
+std::vector<json> jqEval(const std::string& expression, const std::vector<json>& input);
+
+std::vector<json> jqEvalStage(const std::string& rawStage, const std::vector<json>& input) {
+    const std::string stage = trim(rawStage);
+    if (stage.empty() || stage == ".") return input;
+
+    if (stage.front() == '.') {
+        return jqApplyPath(input, jqParsePath(stage));
+    }
+
+    if (stage.front() == '{' && stage.back() == '}') {
+        const std::string inner = stage.substr(1, stage.size() - 2);
+        std::vector<std::pair<std::string, std::string>> members;
+        for (const auto& rawPart : jqSplitTopLevel(inner, ',')) {
+            const std::string part = trim(rawPart);
+            if (part.empty()) continue;
+            const std::size_t colon = jqFindTopLevel(part, ':');
+            if (colon == std::string::npos) {
+                members.emplace_back(part, std::string());
+            } else {
+                members.emplace_back(trim(part.substr(0, colon)), trim(part.substr(colon + 1)));
+            }
+        }
+
+        std::vector<json> out;
+        for (const auto& value : input) {
+            std::vector<json> combinations{json::object()};
+            for (const auto& [key, subexpr] : members) {
+                const std::vector<json> values =
+                    subexpr.empty() ? jqApplyPath({value}, jqParsePath("." + key)) : jqEval(subexpr, {value});
+                std::vector<json> expanded;
+                for (const auto& base : combinations) {
+                    for (const auto& item : values) {
+                        json copy = base;
+                        copy[key] = item;
+                        expanded.push_back(copy);
+                    }
+                }
+                combinations = expanded;
+            }
+            for (const auto& item : combinations) out.push_back(item);
+        }
+        return out;
+    }
+
+    try {
+        return {json::parse(stage)};
+    } catch (const std::exception&) {
+        throw std::runtime_error("不支持的 jq 表达式: " + stage);
+    }
+}
+
+std::vector<json> jqEval(const std::string& expression, const std::vector<json>& input) {
+    std::vector<json> current = input;
+    for (const auto& stage : jqSplitTopLevel(expression, '|')) {
+        current = jqEvalStage(stage, current);
+    }
+    return current;
+}
+
+json applyJq(const std::string& expression, const json& root) {
+    const std::vector<json> result = jqEval(expression, {root});
+    if (result.size() == 1) return result.front();
+    json array = json::array();
+    for (const auto& item : result) array.push_back(item);
+    return array;
+}
+
 }  // namespace
 
 int runApiCommand(Runtime& rt, const Invocation& inv) {
     std::string method;
     std::string rawPath;
-    std::string input;
+    bool methodExplicit = false;
     std::vector<std::pair<std::string, std::string>> rawFields;
     std::vector<std::pair<std::string, std::string>> typedFields;
     std::vector<std::pair<std::string, std::string>> headers;
@@ -922,6 +1147,7 @@ int runApiCommand(Runtime& rt, const Invocation& inv) {
     std::size_t wordIndex = 0;
     if (words.size() >= 2 && httpMethods().count(toUpper(words[0])) > 0) {
         method = toUpper(words[0]);
+        methodExplicit = true;
         wordIndex = 1;
     }
     if (wordIndex < words.size()) rawPath = words[wordIndex++];
@@ -936,34 +1162,37 @@ int runApiCommand(Runtime& rt, const Invocation& inv) {
                 throw std::runtime_error("不支持的 HTTP 方法: " + value);
             }
             method = normalized;
+            methodExplicit = true;
         } else if (name == "raw-field") {
             rawFields.push_back(parseField(value, "--raw-field"));
         } else if (name == "field") {
             typedFields.push_back(parseField(value, "--field"));
         } else if (name == "header") {
             headers.push_back(parseHeader(value));
-        } else if (name == "input") {
-            input = value;
         } else {
-            throw std::runtime_error("未知选项 --" + name +
-                                     "；api 支持 --method/-X、--raw-field/-f、--field/-F、--header/-H、--input、--include/-i");
+            throw std::runtime_error(
+                "未知选项 --" + name +
+                "；api 支持 --method/-X、--field/-f、--raw-field/-F、--header/-H、--input、--paginate、--jq、--include/-i");
         }
     }
 
     const std::string path = normalizeApiPath(rawPath);
+    const bool hasInput = rt.opts.inputSet;
 
-    if (!input.empty() && (!rawFields.empty() || !typedFields.empty())) {
+    if (hasInput && (!rawFields.empty() || !typedFields.empty())) {
         throw std::runtime_error("--input 不能与 -f/-F 字段选项同时使用");
     }
-    if (!input.empty() && (!rt.opts.bodyJson.empty() || !rt.opts.bodyJsonFile.empty())) {
+    if (hasInput && (!rt.opts.bodyJson.empty() || !rt.opts.bodyJsonFile.empty())) {
         throw std::runtime_error("--input 不能与 --body-json/--body-json-file 同时使用");
     }
 
     if (method.empty()) {
-        const bool hasPayload = !input.empty() || !rawFields.empty() || !typedFields.empty() ||
+        const bool hasPayload = hasInput || !rawFields.empty() || !typedFields.empty() ||
                                 !rt.opts.bodyJson.empty() || !rt.opts.bodyJsonFile.empty();
         method = hasPayload ? "POST" : "GET";
     }
+    // --paginate 面向列表接口：未显式指定方法时按 GET 处理。
+    if (rt.opts.paginate && !methodExplicit) method = "GET";
 
     // GET/HEAD/DELETE/OPTIONS 的字段作为查询参数，其余方法作为 JSON 请求体。
     const bool useQuery = method == "GET" || method == "HEAD" || method == "DELETE" || method == "OPTIONS";
@@ -1010,8 +1239,8 @@ int runApiCommand(Runtime& rt, const Invocation& inv) {
     call.attachAuth = true;
     call.extraHeaders = headers;
 
-    if (!input.empty()) {
-        const std::string raw = input == "-" ? readStdin() : readTextFile(input);
+    if (hasInput) {
+        const std::string raw = readInputPayload(rt.opts.input);
         call.body = RequestBody::fromMemory(raw);
         bool isJson = false;
         try {
@@ -1026,21 +1255,153 @@ int runApiCommand(Runtime& rt, const Invocation& inv) {
         call.contentType = "application/json";
     }
 
-    const ApiResponse response = rt.api->call(call);
-
-    if (rt.opts.includeHeaders) {
-        std::cout << response.rawHeaders;
-        if (!response.rawHeaders.empty() && response.rawHeaders.back() != '\n') std::cout << "\n";
-        std::cout << "\n";
-    }
-
     CommandSpec spec;
     spec.group = "api";
     spec.method = method;
     spec.path = path;
     spec.auth = AuthMode::Required;
     const Args emptyArgs;
-    return render(rt, spec, emptyArgs, response);
+
+    const auto printHeaders = [](const ApiResponse& response) {
+        std::cout << response.rawHeaders;
+        if (!response.rawHeaders.empty() && response.rawHeaders.back() != '\n') std::cout << "\n";
+        std::cout << "\n";
+    };
+
+    const auto renderResult = [&rt, &spec, &emptyArgs](const json& value) {
+        ApiResponse result;
+        result.status = 200;
+        result.isJson = true;
+        result.data = value;
+        result.rawBody = value.dump();
+        return render(rt, spec, emptyArgs, result);
+    };
+
+    if (!rt.opts.paginate) {
+        const ApiResponse response = rt.api->call(call);
+        if (rt.opts.includeHeaders) printHeaders(response);
+        if (rt.opts.jq.empty()) return render(rt, spec, emptyArgs, response);
+        if (response.status < 200 || response.status >= 300) return printError(response);
+        if (!response.isJson) throw std::runtime_error("响应不是 JSON，无法使用 --jq");
+        return renderResult(applyJq(rt.opts.jq, response.data));
+    }
+
+    if (method != "GET") throw std::runtime_error("--paginate 仅支持 GET 请求");
+
+    long long page = 1;
+    for (const auto& entry : call.query) {
+        if (entry.first != "page") continue;
+        try {
+            const long long start = std::stoll(entry.second);
+            if (start > 0) page = start;
+        } catch (const std::exception&) {
+        }
+    }
+
+    json aggregated = json::array();
+    json firstData;
+    bool paginated = false;
+    bool firstPage = true;
+    std::string previousBody;
+    long long collected = 0;
+
+    for (int guard = 0; guard < 1000; ++guard) {
+        bool hasPageParam = false;
+        for (auto& entry : call.query) {
+            if (entry.first == "page") {
+                entry.second = std::to_string(page);
+                hasPageParam = true;
+            }
+        }
+        if (!hasPageParam) call.query.emplace_back("page", std::to_string(page));
+
+        const ApiResponse response = rt.api->call(call);
+        if (rt.opts.includeHeaders && firstPage) printHeaders(response);
+        if (response.status < 200 || response.status >= 300) return printError(response);
+        if (!response.isJson) throw std::runtime_error("--paginate 需要 JSON 响应");
+
+        const json& data = response.data;
+        if (firstPage) firstData = data;
+        firstPage = false;
+
+        // 在响应中定位条目数组：优先常见字段名，否则取第一个数组字段。
+        json items = json::array();
+        bool hasArray = false;
+        if (data.is_array()) {
+            items = data;
+            hasArray = true;
+        } else if (data.is_object()) {
+            for (const char* key : {"data", "items", "list", "records", "results", "rows"}) {
+                if (data.contains(key) && data[key].is_array()) {
+                    items = data[key];
+                    hasArray = true;
+                    break;
+                }
+            }
+            if (!hasArray) {
+                for (auto it = data.begin(); it != data.end(); ++it) {
+                    if (it.value().is_array()) {
+                        items = it.value();
+                        hasArray = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!hasArray) throw std::runtime_error("--paginate 未能在响应中找到数组字段");
+
+        long long responsePage = 0;
+        long long pageSize = 0;
+        long long total = 0;
+        bool hasPage = false;
+        bool hasPageSize = false;
+        bool hasTotal = false;
+        if (data.is_object()) {
+            const auto readNumber = [&data](std::initializer_list<const char*> keys, long long* out) {
+                for (const char* key : keys) {
+                    if (data.contains(key) && data[key].is_number()) {
+                        *out = data[key].get<long long>();
+                        return true;
+                    }
+                }
+                return false;
+            };
+            hasPage = readNumber({"page", "currentPage", "current_page"}, &responsePage);
+            hasPageSize = readNumber({"pageSize", "page_size", "limit", "perPage", "per_page"}, &pageSize);
+            hasTotal = readNumber({"total", "totalCount", "total_count", "count"}, &total);
+        }
+        bool hasNext = false;
+        bool hasNextFlag = false;
+        if (data.is_object()) {
+            for (const char* key : {"hasNext", "has_next", "hasMore", "has_more"}) {
+                if (data.contains(key) && data[key].is_boolean()) {
+                    hasNext = data[key].get<bool>();
+                    hasNextFlag = true;
+                    break;
+                }
+            }
+        }
+
+        const bool thisPaginated = hasPage || hasPageSize || hasTotal || hasNextFlag;
+        paginated = paginated || thisPaginated;
+
+        for (const auto& item : items) aggregated.push_back(item);
+        collected += static_cast<long long>(items.size());
+
+        if (!thisPaginated) break;  // 接口不分页：等同单次请求
+        if (items.empty()) break;
+        if (hasTotal && collected >= total) break;
+        if (hasPageSize && static_cast<long long>(items.size()) < pageSize) break;
+        if (hasNextFlag && !hasNext) break;
+        if (response.rawBody == previousBody) break;  // 服务端忽略 page 参数，避免死循环
+        previousBody = response.rawBody;
+
+        page = hasPage ? responsePage + 1 : page + 1;
+    }
+
+    const json result = paginated ? aggregated : firstData;
+    if (rt.opts.jq.empty()) return renderResult(result);
+    return renderResult(applyJq(rt.opts.jq, result));
 }
 
 // ================= 入口 =================
@@ -1073,6 +1434,10 @@ int run(int argc, char** argv) {
             return runApiCommand(rt, inv);
         }
 
+        if (inv.opts.paginate || !inv.opts.jq.empty()) {
+            throw std::runtime_error("--paginate 与 --jq 仅用于 noldoj api");
+        }
+
         if (inv.words.size() < 2) {
             printHelp(inv.words[0]);
             return 0;
@@ -1100,7 +1465,8 @@ int run(int argc, char** argv) {
 
         const bool needSite = !(spec->group == "site" || spec->group == "config");
         Runtime rt = buildRuntime(inv.opts, needSite);
-        Args args = parseCommandFlags(*spec, inv);
+        Args args = parseCommandFlags(*spec, inv, inv.opts.inputSet || !inv.opts.bodyJson.empty() ||
+                                                   !inv.opts.bodyJsonFile.empty());
 
         if (spec->handler != nullptr) return spec->handler(rt, args);
         return runGeneric(rt, *spec, args);

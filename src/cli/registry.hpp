@@ -25,9 +25,13 @@ struct GlobalOptions {
     std::string site;        // --site：站点名或完整 URL
     std::string token;       // --token：临时覆盖令牌（私人令牌 / access token）
     std::string configDir;   // --config-dir：覆盖配置目录
-    std::string bodyJson;    // --body-json：直接指定请求体 JSON
-    std::string bodyJsonFile;// --body-json-file：从文件读取请求体 JSON
+    std::string input;       // --input：请求体（JSON 字符串 / 文件路径 / "-" 标准输入）
+    bool inputSet = false;   // 是否显式传入 --input（区分空字符串）
+    std::string bodyJson;    // --body-json：等价于 --input <JSON>（旧写法）
+    std::string bodyJsonFile;// --body-json-file：等价于 --input <文件>（旧写法）
+    std::string jq;          // --jq：内置字段过滤表达式（仅 noldoj api）
     std::string output;      // --output / -o：输出（下载）路径，"-" 表示标准输出
+    bool paginate = false;   // --paginate：自动翻页并聚合（仅 noldoj api）
     bool raw = false;        // --raw：紧凑 JSON 输出
     bool verbose = false;    // --verbose：打印请求/响应摘要
     bool includeHeaders = false; // --include / -i：同时输出响应状态行与响应头
