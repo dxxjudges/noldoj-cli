@@ -407,7 +407,7 @@ def main():
         assert proc5.returncode == 0, proc5.stderr
         data5 = parse_json(proc5, "mod store-install")
         assert data5["method"] == "POST" and data5["path"].endswith("/mods/store/install"), data5
-        assert data5["json"] == {"mod_id": "demo_mod", "source_id": 2, "refresh": True}, data5["json"]
+        assert data5["json"] == {"modId": "demo_mod", "sourceId": 2, "refresh": True}, data5["json"]
 
         mod_file = os.path.join(config_dir, "demo.nmod")
         with open(mod_file, "wb") as handle:
@@ -418,6 +418,22 @@ def main():
         assert server.last_request["path"].endswith("/mods/upload"), server.last_request["path"]
         assert "multipart/form-data" in server.last_request["headers"].get("content-type", ""), server.last_request["headers"]
         assert 'name="file"; filename="demo.nmod"' in server.last_request["body"], server.last_request["body"]
+
+    def test_problemset_camel_fields():
+        proc = run_cli(binary, config_dir, base_args(
+            "problemset", "set-problems", "--id", "7", "--problem-ids", "1,2,3"
+        ))
+        assert proc.returncode == 0, proc.stderr
+        data = parse_json(proc, "problemset set-problems")
+        assert data["method"] == "PUT" and data["path"].endswith("/problem-sets/7/problems"), data
+        assert data["json"] == {"problemIds": [1, 2, 3]}, data["json"]
+
+        proc2 = run_cli(binary, config_dir, base_args(
+            "problemset", "create", "--title", "Demo", "--problem-ids", "4,5"
+        ))
+        assert proc2.returncode == 0, proc2.stderr
+        data2 = parse_json(proc2, "problemset create")
+        assert data2["json"] == {"title": "Demo", "problemIds": [4, 5]}, data2["json"]
 
     def test_problem_file_io_and_submission_homework():
         proc = run_cli(binary, config_dir, base_args(
@@ -476,6 +492,7 @@ def main():
     check("homework 作业相关命令", test_homework_commands)
     check("permission 细化权限管理命令", test_permission_commands)
     check("mod 模组管理与商店命令", test_mod_commands)
+    check("problemset 驼峰字段", test_problemset_camel_fields)
     check("problem 文件 IO 字段与 submission 作业字段", test_problem_file_io_and_submission_homework)
     check("ide/upload 鉴权头修复", test_auth_header_fixes)
 

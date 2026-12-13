@@ -19,6 +19,7 @@ struct FlagSpec {
     FlagPlace place = FlagPlace::Body;
     bool required = false;
     std::string help;
+    std::string jsonName;  // 非空时作为发送到服务端的字段名（如 modId），覆盖默认的 - 转 _ 规则
 };
 
 struct GlobalOptions {

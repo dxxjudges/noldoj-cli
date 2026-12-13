@@ -10,15 +10,20 @@ namespace noldoj::cli {
 namespace {
 
 FlagSpec P(const char* name, FlagType type = FlagType::String, bool required = true) {
-    return FlagSpec{name, type, FlagPlace::Path, required, ""};
+    return FlagSpec{name, type, FlagPlace::Path, required, "", ""};
 }
 
 FlagSpec Q(const char* name, FlagType type = FlagType::String, bool required = false) {
-    return FlagSpec{name, type, FlagPlace::Query, required, ""};
+    return FlagSpec{name, type, FlagPlace::Query, required, "", ""};
 }
 
 FlagSpec B(const char* name, FlagType type = FlagType::String, bool required = false) {
-    return FlagSpec{name, type, FlagPlace::Body, required, ""};
+    return FlagSpec{name, type, FlagPlace::Body, required, "", ""};
+}
+
+// 服务端要求驼峰字段名（如 modId）时使用：命令行仍用 kebab-case，发送时覆盖键名。
+FlagSpec J(const char* name, const char* jsonName, FlagType type = FlagType::String, bool required = false) {
+    return FlagSpec{name, type, FlagPlace::Body, required, "", jsonName};
 }
 
 std::vector<CommandSpec> buildTable() {
@@ -402,12 +407,12 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"problemset", "mine", "GET", "/problem-sets/mine", AuthMode::Required, {}, nullptr, false, "", "我创建的题单"});
     t.push_back({"problemset", "get", "GET", "/problem-sets/:id", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "题单详情"});
     t.push_back({"problemset", "create", "POST", "/problem-sets", AuthMode::Required,
-                 {B("title", FlagType::String, true), B("description"), B("is-public", FlagType::Int), B("type"), B("problemIds", FlagType::IntList)}, nullptr, false, "", "创建题单"});
+                 {B("title", FlagType::String, true), B("description"), B("is-public", FlagType::Int), B("type"), J("problem-ids", "problemIds", FlagType::IntList)}, nullptr, false, "", "创建题单"});
     t.push_back({"problemset", "update", "PUT", "/problem-sets/:id", AuthMode::Required,
                  {P("id", FlagType::Int), B("title"), B("description"), B("is-public", FlagType::Int)}, nullptr, false, "", "更新题单信息"});
     t.push_back({"problemset", "delete", "DELETE", "/problem-sets/:id", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "删除题单"});
     t.push_back({"problemset", "set-problems", "PUT", "/problem-sets/:id/problems", AuthMode::Required,
-                 {P("id", FlagType::Int), B("problemIds", FlagType::IntList, true)}, nullptr, false, "", "覆盖式设置题目列表"});
+                 {P("id", FlagType::Int), J("problem-ids", "problemIds", FlagType::IntList, true)}, nullptr, false, "", "覆盖式设置题目列表"});
     t.push_back({"problemset", "progress", "GET", "/problem-sets/:id/progress", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "当前用户解题进度"});
     t.push_back({"problemset", "mark-progress", "POST", "/problem-sets/:id/progress/:pid", AuthMode::Required,
                  {P("id", FlagType::Int), P("pid", FlagType::Int)}, nullptr, false, "", "标记题目已 AC"});
@@ -514,7 +519,7 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"mod", "store-catalog", "GET", "/mods/store/catalog", AuthMode::Required,
                  {Q("q"), Q("category"), Q("refresh", FlagType::Bool)}, nullptr, false, "", "浏览模组商店目录"});
     t.push_back({"mod", "store-install", "POST", "/mods/store/install", AuthMode::Required,
-                 {B("mod-id", FlagType::String, true), B("source-id", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
+                 {J("mod-id", "modId", FlagType::String, true), J("source-id", "sourceId", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
 
     return t;
 }

@@ -105,6 +105,11 @@ std::string jsonKey(const std::string& flagName) {
     return key;
 }
 
+// 字段发送到服务端时使用的键：优先使用 FlagSpec::jsonName（适配 modId 这类驼峰字段）。
+std::string jsonKey(const FlagSpec& flag) {
+    return flag.jsonName.empty() ? jsonKey(flag.name) : flag.jsonName;
+}
+
 bool parseBool(const std::string& raw) {
     const std::string value = trim(raw);
     if (value.empty() || value == "true" || value == "1" || value == "yes" || value == "on") return true;
@@ -428,7 +433,7 @@ int runGeneric(Runtime& rt, const CommandSpec& spec, const Args& args) {
     std::vector<std::pair<std::string, std::string>> query;
     for (const auto& flag : spec.flags) {
         if (flag.place != FlagPlace::Query || !args.has(flag.name)) continue;
-        query.emplace_back(jsonKey(flag.name), scalarToString(flag, args.get(flag.name)));
+        query.emplace_back(jsonKey(flag), scalarToString(flag, args.get(flag.name)));
     }
 
     json body = json::object();
@@ -470,7 +475,7 @@ int runGeneric(Runtime& rt, const CommandSpec& spec, const Args& args) {
     }
     for (const auto& flag : spec.flags) {
         if (flag.place != FlagPlace::Body || !args.has(flag.name)) continue;
-        body[jsonKey(flag.name)] = flagToJson(flag, args.get(flag.name));
+        body[jsonKey(flag)] = flagToJson(flag, args.get(flag.name));
         hasBody = true;
     }
     if (!hasBody && (spec.method == "POST" || spec.method == "PUT" || spec.method == "PATCH")) {

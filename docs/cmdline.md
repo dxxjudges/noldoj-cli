@@ -448,10 +448,10 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `problemset list` | 题单列表 |
 | `problemset mine` | 我创建的题单 |
 | `problemset get` | 题单详情 |
-| `problemset create` | 创建题单 |
+| `problemset create` | 创建题单（`--problem-ids` 逗号分隔） |
 | `problemset update` | 更新题单信息 |
 | `problemset delete` | 删除题单 |
-| `problemset set-problems` | 覆盖式设置题目列表 |
+| `problemset set-problems` | 覆盖式设置题目列表（`--problem-ids` 必填） |
 | `problemset progress` | 当前用户解题进度 |
 | `problemset mark-progress` | 标记题目已 AC |
 | `problemset visibility-get` | 读取题单可见性 |
