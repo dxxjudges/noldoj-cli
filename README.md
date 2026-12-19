@@ -24,8 +24,14 @@ npm 包内置全部平台的二进制（Linux x64/x86/arm64、macOS x64/arm64、
 noldoj site add --name main --url https://your-oj.example.com --token <私人令牌>
 noldoj auth tokeninfo
 noldoj problem list --page 1
+noldoj problem list --page 1 --json   # 输出原始格式化 JSON（管道/脚本默认）
 noldoj help problem
 ```
+
+## 输出模式
+
+- **交互终端默认易读**：自动输出对齐的中文表格、评测状态徽章（如 `✓ 通过 (AC)`）、单位（`ms` / `KB` / `MB`）以及 AI 总结正文，也可用 `--human` / `--pretty` 强制开启。
+- **原始 JSON 模式**：加全局选项 `--json` 输出格式化原始 JSON，加 `--raw` 输出单行紧凑 JSON；在管道/重定向/脚本中默认输出 JSON。`noldoj api` 默认保持 JSON，可加 `--human` 切换易读视图。
 
 ## 凭据
 
