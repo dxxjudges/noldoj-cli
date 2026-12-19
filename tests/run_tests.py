@@ -471,6 +471,52 @@ def main():
         assert proc3.returncode == 0, proc3.stderr
         assert server.last_request["headers"].get("authorization") == "Bearer demo-token", server.last_request["headers"]
 
+    def test_v130_commands():
+        # help 列出新增分组 ai-settings / judge
+        h = run_cli(binary, config_dir, ["--help"])
+        assert h.returncode == 0, h.stderr
+        assert "ai-settings" in h.stdout and "judge" in h.stdout, h.stdout
+
+        # contest ai-summary
+        c = run_cli(binary, config_dir, base_args("contest", "ai-summary", "--id", "5", "--max-tool-rounds", "6"))
+        assert c.returncode == 0, c.stderr
+        cd = parse_json(c, "contest ai-summary")
+        assert cd["method"] == "POST" and cd["path"] == "/api/v1/contests/5/ai-summary", cd
+        assert cd["json"]["max_tool_rounds"] == 6, cd["json"]
+
+        # exam ai-summary
+        e = run_cli(binary, config_dir, base_args("exam", "ai-summary", "--id", "7"))
+        assert e.returncode == 0, e.stderr
+        ed = parse_json(e, "exam ai-summary")
+        assert ed["method"] == "POST" and ed["path"] == "/api/v1/exams/7/ai-summary", ed
+
+        # mod mixins
+        m = run_cli(binary, config_dir, base_args("mod", "mixins"))
+        assert m.returncode == 0, m.stderr
+        md = parse_json(m, "mod mixins")
+        assert md["method"] == "GET" and md["path"] == "/api/v1/mods/mixins", md
+
+        # ai-settings get & set
+        ag = run_cli(binary, config_dir, base_args("ai-settings", "get", "--entity-type", "problem", "--entity-id", "12"))
+        assert ag.returncode == 0, ag.stderr
+        agd = parse_json(ag, "ai-settings get")
+        assert agd["method"] == "GET" and agd["path"] == "/api/v1/ai-settings/problem/12", agd
+
+        as_ = run_cli(binary, config_dir, base_args(
+            "ai-settings", "set", "--entity-type", "exam", "--entity-id", "3",
+            "--settings", '{"grading":{"enabled":false}}'
+        ))
+        assert as_.returncode == 0, as_.stderr
+        asd = parse_json(as_, "ai-settings set")
+        assert asd["method"] == "PUT" and asd["path"] == "/api/v1/ai-settings/exam/3", asd
+        assert asd["json"]["settings"]["grading"]["enabled"] is False, asd["json"]
+
+        # judge workers
+        jw = run_cli(binary, config_dir, base_args("judge", "workers"))
+        assert jw.returncode == 0, jw.stderr
+        jwd = parse_json(jw, "judge workers")
+        assert jwd["method"] == "GET" and jwd["path"] == "/api/v1/judge-worker/workers", jwd
+
     check("--version 输出版本号", test_version)
     check("help api 显示用法", test_help_api)
     check("auth tokeninfo 解析响应", test_tokeninfo)
@@ -495,6 +541,7 @@ def main():
     check("problemset 驼峰字段", test_problemset_camel_fields)
     check("problem 文件 IO 字段与 submission 作业字段", test_problem_file_io_and_submission_homework)
     check("ide/upload 鉴权头修复", test_auth_header_fixes)
+    check("v1.4.0 新增命令（ai-summary/mixins/ai-settings/judge）", test_v130_commands)
 
     server.shutdown()
 

@@ -1,6 +1,6 @@
 # noldoj-cli 命令行手册
 
-> 适用于 `noldoj-cli 1.0.0` 及以上版本。返回 [首页](index.html) · [平台支持](support.html) · [GitHub 仓库](https://github.com/dxxjudges/noldoj-cli)
+> 适用于 `noldoj-cli 1.4.0` 及以上版本。返回 [首页](index.html) · [平台支持](support.html) · [GitHub 仓库](https://github.com/dxxjudges/noldoj-cli)
 
 `noldoj-cli` 是一个把 NoldOJ 平台全部 REST 接口封装成子命令的命令行工具，并额外提供类似 `gh api` 的通用请求能力，可直接访问任意接口而不必等待命令封装。
 
@@ -86,6 +86,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
   - `auth change-password`
   - `user sudo-login`
   - `user reset-password`
+  - 双邮箱换绑（`/users/me/email/send-codes`、`/users/me/email/change`）请在网页端设置中心 `/pages/settings.html` 操作
 - `--access-token` 用于临时覆盖已保存的 PAT。若传入网页登录得到的 JWT，仅 GET 等只读请求可用；写请求会被服务端的 CSRF 防护拒绝。
 
 ---
@@ -133,7 +134,9 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `discussion` | 讨论、回复、置顶、锁定 |
 | `message` | 私信会话 |
 | `permission` | 权限目录、角色预设与自定义角色、用户权限覆盖 |
-| `mod` | 内置 Mod 管理与模组商店 |
+| `mod` | 内置 Mod 管理、Mixin 列表与模组商店 |
+| `ai-settings` | 按题目 / 比赛 / 试卷独立配置全部 AI 功能 |
+| `judge` | 远端评测机节点状态查询 |
 | `api` | 通用接口请求（类似 `gh api`） |
 
 ---
@@ -352,6 +355,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `contest announcements` | 比赛内公告 |
 | `contest virtual-start` | 发起虚拟参赛 |
 | `contest plagiarism-check` | 比赛一键查重 |
+| `contest ai-summary` | 生成已结束比赛的 AI 总结报告（`--id`、可选 `--max-tool-rounds`） |
 | `contest discussions` | 比赛讨论列表 |
 | `contest export-csv` | 导出排行榜 CSV |
 | `contest teams` | 队伍列表 |
@@ -377,6 +381,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `exam submissions` | 试卷提交列表（教师） |
 | `exam grade` | 手动批改（`--input` 传分数 JSON） |
 | `exam ai-grade` | AI 批改 |
+| `exam ai-summary` | 生成已结束试卷的 AI 总结报告（`--id`、可选 `--max-tool-rounds`） |
 | `exam leaderboard` | 试卷排行榜 |
 | `exam stats` | 试卷数据统计 |
 | `exam export-csv` | 导出成绩单 CSV |
@@ -540,6 +545,7 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | --- | --- |
 | `mod public-ui` | 获取已启用 Mod 的公开导航/UI 元数据 |
 | `mod events` | 列出可用核心事件目录 |
+| `mod mixins` | 列出当前已注册的 Mixin 注入记录 |
 | `mod list` | 列出所有已发现 Mod |
 | `mod meta` | 查询单个 Mod 详情 |
 | `mod upload` | 上传安装 `.nmod` / `.zip` 模组包并热重载 |
@@ -556,6 +562,19 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 | `mod store-install` | 从模组商店安装模组（`--mod-id`、`--source-id`、`--refresh`） |
 
 > 单个 Mod 动态注册的命名空间接口（`/api/v1/mods/<modId>/*`）可直接通过 `noldoj api /mods/<modId>/...` 调用。
+
+### ai-settings
+
+| 命令 | 说明 |
+| --- | --- |
+| `ai-settings get` | 查询题目 / 比赛 / 试卷的 AI 功能独立设置（`--entity-type problem\|contest\|exam --entity-id <id>`） |
+| `ai-settings set` | 更新 AI 功能独立设置（`--entity-type`、`--entity-id`、`--settings <json>`） |
+
+### judge
+
+| 命令 | 说明 |
+| --- | --- |
+| `judge workers` | 查询在线远端评测机节点（需通过 `--access-token` 传入后端 `JUDGE_WORKER_TOKEN`） |
 
 ---
 

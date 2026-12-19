@@ -278,6 +278,8 @@ std::vector<CommandSpec> buildTable() {
     t.push_back({"contest", "virtual-start", "POST", "/contests/:id/virtual-start", AuthMode::Required, {P("id", FlagType::Int)}, nullptr, false, "", "发起虚拟参赛"});
     t.push_back({"contest", "plagiarism-check", "POST", "/contests/:id/plagiarism-check", AuthMode::Required,
                  {P("id", FlagType::Int), B("threshold", FlagType::Int), B("min-submissions", FlagType::Int)}, nullptr, false, "", "比赛一键查重"});
+    t.push_back({"contest", "ai-summary", "POST", "/contests/:id/ai-summary", AuthMode::Required,
+                 {P("id", FlagType::Int), B("max-tool-rounds", FlagType::Int)}, nullptr, false, "", "生成已结束比赛的 AI 总结报告"});
     t.push_back({"contest", "discussions", "GET", "/contests/:id/discussions", AuthMode::Optional,
                  {P("id", FlagType::Int), Q("page", FlagType::Int), Q("size", FlagType::Int)}, nullptr, false, "", "比赛讨论列表"});
     t.push_back({"contest", "export-csv", "GET", "/contests/:id/export.csv", AuthMode::Optional,
@@ -326,6 +328,8 @@ std::vector<CommandSpec> buildTable() {
                  {P("id", FlagType::Int), P("sid", FlagType::Int)}, nullptr, false, "", "手动批改（--body-json 传分数）"});
     t.push_back({"exam", "ai-grade", "POST", "/exams/:id/ai-grade/:sid", AuthMode::Required,
                  {P("id", FlagType::Int), P("sid", FlagType::Int)}, nullptr, false, "", "AI 批改"});
+    t.push_back({"exam", "ai-summary", "POST", "/exams/:id/ai-summary", AuthMode::Required,
+                 {P("id", FlagType::Int), B("max-tool-rounds", FlagType::Int)}, nullptr, false, "", "生成已结束试卷的 AI 总结报告"});
     t.push_back({"exam", "leaderboard", "GET", "/exams/:id/leaderboard", AuthMode::Optional,
                  {P("id", FlagType::Int), Q("limit", FlagType::Int)}, nullptr, false, "", "试卷排行榜"});
     t.push_back({"exam", "stats", "GET", "/exams/:id/stats", AuthMode::Optional, {P("id", FlagType::Int)}, nullptr, false, "", "试卷数据统计"});
@@ -497,6 +501,7 @@ std::vector<CommandSpec> buildTable() {
     // ===== mods =====
     t.push_back({"mod", "public-ui", "GET", "/mods/public/ui", AuthMode::Optional, {}, nullptr, false, "", "获取已启用 Mod 的公开导航/UI 元数据"});
     t.push_back({"mod", "events", "GET", "/mods/events", AuthMode::Required, {}, nullptr, false, "", "列出可用核心事件目录"});
+    t.push_back({"mod", "mixins", "GET", "/mods/mixins", AuthMode::Required, {}, nullptr, false, "", "列出当前已注册的 Mixin 注入记录"});
     t.push_back({"mod", "list", "GET", "/mods", AuthMode::Required, {}, nullptr, false, "", "列出所有已发现 Mod"});
     t.push_back({"mod", "meta", "GET", "/mods/:mod-id/meta", AuthMode::Required, {P("mod-id")}, nullptr, false, "", "查询单个 Mod 详情"});
     t.push_back({"mod", "upload", "POST", "/mods/upload", AuthMode::Required,
@@ -520,6 +525,16 @@ std::vector<CommandSpec> buildTable() {
                  {Q("q"), Q("category"), Q("refresh", FlagType::Bool)}, nullptr, false, "", "浏览模组商店目录"});
     t.push_back({"mod", "store-install", "POST", "/mods/store/install", AuthMode::Required,
                  {J("mod-id", "modId", FlagType::String, true), J("source-id", "sourceId", FlagType::Int), B("refresh", FlagType::Bool)}, nullptr, false, "", "从模组商店安装模组"});
+
+    // ===== ai-settings =====
+    t.push_back({"ai-settings", "get", "GET", "/ai-settings/:entity-type/:entity-id", AuthMode::Required,
+                 {P("entity-type"), P("entity-id", FlagType::Int)}, nullptr, false, "", "查询题目/比赛/试卷的 AI 功能独立设置"});
+    t.push_back({"ai-settings", "set", "PUT", "/ai-settings/:entity-type/:entity-id", AuthMode::Required,
+                 {P("entity-type"), P("entity-id", FlagType::Int), B("settings", FlagType::Json, true)}, nullptr, false, "", "更新题目/比赛/试卷的 AI 功能独立设置"});
+
+    // ===== judge =====
+    t.push_back({"judge", "workers", "GET", "/judge-worker/workers", AuthMode::Required,
+                 {}, nullptr, false, "", "查询在线远端评测机（需 --access-token 传 JUDGE_WORKER_TOKEN）"});
 
     return t;
 }
