@@ -564,6 +564,8 @@ void printGroups() {
               << "  --body-json <json>     直接指定请求体 JSON（可与字段选项合并）\n"
               << "  --body-json-file <f>   从文件读取请求体 JSON\n"
               << "  --output, -o <path>    输出/下载到文件（- 表示标准输出）\n"
+              << "  --human, --pretty      以易读表格和中文摘要输出（交互终端默认开启）\n"
+              << "  --json                 强制以格式化 JSON 输出（管道/脚本默认）\n"
               << "  --raw                  紧凑 JSON 输出\n"
               << "  --verbose              打印请求与响应摘要\n\n分组:\n";
     for (const auto& group : groups) {

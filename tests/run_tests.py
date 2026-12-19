@@ -517,6 +517,19 @@ def main():
         jwd = parse_json(jw, "judge workers")
         assert jwd["method"] == "GET" and jwd["path"] == "/api/v1/judge-worker/workers", jwd
 
+    def test_human_output_mode():
+        # --human 输出中文易读视图，而不是原始 JSON
+        hp = run_cli(binary, config_dir, base_args("auth", "tokeninfo", "--human"))
+        assert hp.returncode == 0, hp.stderr
+        assert "【" in hp.stdout or "用户名" in hp.stdout or "角色" in hp.stdout, hp.stdout
+        assert not hp.stdout.lstrip().startswith("{"), hp.stdout
+
+        # --json 强制标准 JSON（即使加了其它参数）
+        jp = run_cli(binary, config_dir, base_args("auth", "tokeninfo", "--json"))
+        assert jp.returncode == 0, jp.stderr
+        jd = parse_json(jp, "auth tokeninfo --json")
+        assert jd["user"]["username"] == "tester", jd
+
     check("--version 输出版本号", test_version)
     check("help api 显示用法", test_help_api)
     check("auth tokeninfo 解析响应", test_tokeninfo)
@@ -542,6 +555,7 @@ def main():
     check("problem 文件 IO 字段与 submission 作业字段", test_problem_file_io_and_submission_homework)
     check("ide/upload 鉴权头修复", test_auth_header_fixes)
     check("v1.4.0 新增命令（ai-summary/mixins/ai-settings/judge）", test_v130_commands)
+    check("v1.5.0 --human 易读输出与 --json 兼容", test_human_output_mode)
 
     server.shutdown()
 

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "cli/handlers.hpp"
+#include "cli/human_format.hpp"
 #include "core/keyring.hpp"
 #include "core/url.hpp"
 #include "json.hpp"
@@ -257,6 +258,8 @@ Invocation parseInvocation(int argc, char** argv) {
             else if (name == "body-json-file") inv.opts.bodyJsonFile = valueFor(name);
             else if (name == "output") inv.opts.output = valueFor(name);
             else if (name == "raw") inv.opts.raw = true;
+            else if (name == "json") inv.opts.jsonOutput = true;
+            else if (name == "human" || name == "pretty") inv.opts.human = true;
             else if (name == "verbose") inv.opts.verbose = true;
             else if (name == "include") inv.opts.includeHeaders = true;
             else if (name == "paginate") inv.opts.paginate = true;
@@ -387,6 +390,16 @@ std::string downloadName(const CommandSpec& spec, const Args& args) {
     return pattern;
 }
 
+void printJsonOrHuman(const Runtime& rt, const json& data, bool allowAutoHuman = true) {
+    const bool useHuman = rt.opts.human ||
+        (allowAutoHuman && !rt.opts.jsonOutput && !rt.opts.raw && rt.opts.jq.empty() && isStdoutTty());
+    if (useHuman) {
+        std::cout << formatHuman(data);
+    } else {
+        std::cout << (rt.opts.raw ? data.dump() : data.dump(2)) << "\n";
+    }
+}
+
 int render(Runtime& rt, const CommandSpec& spec, const Args& args, const ApiResponse& response) {
     if (response.status < 200 || response.status >= 300) return printError(response);
 
@@ -404,7 +417,7 @@ int render(Runtime& rt, const CommandSpec& spec, const Args& args, const ApiResp
     }
 
     if (response.isJson) {
-        std::cout << (rt.opts.raw ? response.data.dump() : response.data.dump(2)) << "\n";
+        printJsonOrHuman(rt, response.data, spec.group != "api");
     } else if (!response.rawBody.empty()) {
         std::cout << response.rawBody << "\n";
     } else {
@@ -573,7 +586,7 @@ int pollSubmission(Runtime& rt, long long submissionId, bool briefOutput) {
             lastStatus = status;
         }
         if (isTerminalSubmissionStatus(status)) {
-            std::cout << (rt.opts.raw ? response.data.dump() : response.data.dump(2)) << "\n";
+            printJsonOrHuman(rt, response.data, true);
             return status == "accepted" ? 0 : 0;
         }
         if (!briefOutput) {
@@ -599,7 +612,7 @@ int pollIdeRun(Runtime& rt, long long runId) {
             lastStatus = status;
         }
         if (isTerminalRunStatus(status)) {
-            std::cout << (rt.opts.raw ? response.data.dump() : response.data.dump(2)) << "\n";
+            printJsonOrHuman(rt, response.data, true);
             return 0;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -655,7 +668,7 @@ int cmdSudoLogin(Runtime& rt, const Args& args) {
     ApiResponse response = rt.requestJson("POST", "/users/sudo-login", {}, &body, true);
     if (response.status < 200 || response.status >= 300) return printError(response);
 
-    std::cout << (rt.opts.raw ? response.data.dump() : response.data.dump(2)) << "\n";
+    printJsonOrHuman(rt, response.data, true);
     if (response.data.contains("access_token")) {
         std::cout << "提示: 返回的 access_token 为临时令牌，可用 --access-token <token> 直接使用（不会写入本地）。\n";
     }

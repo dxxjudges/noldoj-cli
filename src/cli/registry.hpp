@@ -34,6 +34,8 @@ struct GlobalOptions {
     std::string output;      // --output / -o：输出（下载）路径，"-" 表示标准输出
     bool paginate = false;   // --paginate：自动翻页并聚合（仅 noldoj api）
     bool raw = false;        // --raw：紧凑 JSON 输出
+    bool jsonOutput = false; // --json：强制 JSON 输出（即使在交互终端中）
+    bool human = false;      // --human / --pretty：强制人类可读输出（表格 / 中文摘要）
     bool verbose = false;    // --verbose：打印请求/响应摘要
     bool includeHeaders = false; // --include / -i：同时输出响应状态行与响应头
     bool yes = false;        // --yes：跳过交互确认

@@ -1,6 +1,6 @@
 # noldoj-cli 命令行手册
 
-> 适用于 `noldoj-cli 1.4.0` 及以上版本。返回 [首页](index.html) · [平台支持](support.html) · [GitHub 仓库](https://github.com/dxxjudges/noldoj-cli)
+> 适用于 `noldoj-cli 1.5.0` 及以上版本。返回 [首页](index.html) · [平台支持](support.html) · [GitHub 仓库](https://github.com/dxxjudges/noldoj-cli)
 
 `noldoj-cli` 是一个把 NoldOJ 平台全部 REST 接口封装成子命令的命令行工具，并额外提供类似 `gh api` 的通用请求能力，可直接访问任意接口而不必等待命令封装。
 
@@ -65,6 +65,8 @@ noldoj --version           # 显示版本号
 | `--body-json <json>` | 等价于 `--input <json>`（旧写法，保留兼容） |
 | `--body-json-file <file>` | 等价于 `--input <file>`（旧写法，保留兼容） |
 | `-o, --output <path>` | 把输出写入文件；`-` 表示标准输出 |
+| `--human, --pretty` | 以易读的中文表格、状态徽章和摘要输出（**交互终端默认自动开启**） |
+| `--json` | 强制以格式化 JSON 输出（管道/重定向/脚本默认） |
 | `--raw` | 输出紧凑 JSON（默认带缩进） |
 | `--verbose` | 打印请求与响应摘要，便于排查 |
 | `-i, --include` | 同时输出响应状态行与响应头 |
@@ -93,7 +95,8 @@ CLI 只使用私人访问令牌（Personal Access Token，PAT）作为凭据，�
 
 ## 输出与退出码
 
-- 默认以缩进 JSON 输出到标准输出；`--raw` 输出单行紧凑 JSON。
+- **终端交互模式（默认更易读）**：直接运行普通命令（如 `noldoj problem list`、`noldoj submission get`、`noldoj contest ai-summary`）时，自动输出对齐的中文表格、状态徽章（如 `✓ 通过 (AC)`、`✗ 答案错误 (WA)`）、中文字段标签与 AI 总结正文。
+- **脚本 / 管道兼容模式**：输出被重定向/管道传输时默认输出标准 JSON；也可随时使用 `--human` / `--pretty` 强制易读输出，或使用 `--json` / `--raw` 强制 JSON 输出。`noldoj api` 默认保持 JSON 输出（可加 `--human` 切换易读视图）。
 - 请求体统一用 `--input`（支持 JSON 字符串 / 文件 / 标准输入）；`--body-json`、`--body-json-file` 为等价旧写法。
 - 支持 `@文件` 形式的字段值（如 `--description @readme.md`），以及 `--output` 下载文件。
 - 退出码：`0` 成功或显示帮助；`1` 请求失败、参数错误或认证失败（错误信息输出到标准错误）。
