@@ -1,0 +1,197 @@
+name: Release
+
+# AtomGit Actions 发布流水线：打 v* 标签或手动触发后，编译 Linux 产物并发布 Release。
+# 说明：AtomGit 官方托管 Runner 目前只有 Linux（ubuntu-latest / euler-latest），
+# 因此本流水线只产出 linux-x64 与 linux-arm64；其余平台（linux-x86、macOS、Windows）
+# 继续由 GitHub Actions 的 .github/workflows/release.yml 构建，产物再同步到本仓 Release。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（如 1.5.0），留空则取触发标签"
+        type: string
+        required: false
+
+permissions:
+  repository: write
+
+concurrency:
+  max: 1
+  exceed-action: QUEUE
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  prepare:
+    name: 解析版本
+    runs-on: [ubuntu-latest, x64, slim]
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: 检出代码
+        uses: checkout
+        with:
+          fetch-depth: 0
+
+      - name: 解析版本号
+        id: version
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          if [ -z "$version" ]; then
+            version="${ATOMGIT_REF#refs/tags/v}"
+          fi
+          case "$version" in
+            "") echo "无法解析版本号：请用 v* 标签触发或手动填写 version" >&2; exit 1 ;;
+            v*) tag="$version" ;;
+            *) tag="v$version" ;;
+          esac
+          version="${tag#v}"
+          echo "version=$version" >> "$ATOMGIT_OUTPUT"
+          echo "tag=$tag" >> "$ATOMGIT_OUTPUT"
+          echo "发布版本: $tag"
+
+  build-linux-x64:
+    name: linux-x64
+    needs: prepare
+    runs-on: [ubuntu-latest, x64, small]
+    steps:
+      - name: 检出代码
+        uses: checkout
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libcurl4-openssl-dev file
+
+      - name: 编译
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          mkdir -p dist
+          cp build/noldoj dist/noldoj-linux-x64
+          chmod +x dist/noldoj-linux-x64
+          file dist/noldoj-linux-x64
+
+      - name: 上传产物
+        uses: upload-artifact
+        with:
+          name: noldoj-linux-x64
+          path: dist/noldoj-linux-x64
+          retention-days: 7
+
+  build-linux-arm64:
+    name: linux-arm64
+    needs: prepare
+    runs-on: [ubuntu-latest, arm64, small]
+    steps:
+      - name: 检出代码
+        uses: checkout
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libcurl4-openssl-dev file
+
+      - name: 编译
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          mkdir -p dist
+          cp build/noldoj dist/noldoj-linux-arm64
+          chmod +x dist/noldoj-linux-arm64
+          file dist/noldoj-linux-arm64
+
+      - name: 上传产物
+        uses: upload-artifact
+        with:
+          name: noldoj-linux-arm64
+          path: dist/noldoj-linux-arm64
+          retention-days: 7
+
+  publish:
+    name: 创建 Release
+    needs: [prepare, build-linux-x64, build-linux-arm64]
+    runs-on: [ubuntu-latest, x64, small]
+    steps:
+      - name: 检出代码（含全部标签）
+        uses: checkout
+        with:
+          fetch-depth: 0
+
+      - name: 下载全部产物
+        uses: download-artifact
+        with:
+          path: artifacts
+
+      - name: 整理产物
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find artifacts -type f -exec cp -v {} dist/ \;
+          chmod +x dist/noldoj-linux-*
+          ls -lh dist
+
+      - name: 设置 Node.js
+        uses: setup-node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: 安装 AtomGit CLI
+        run: npm install -g @hust-open-atom-club/atomgit-cli
+
+      - name: 生成发布说明
+        run: |
+          set -euo pipefail
+          tag="${{ needs.prepare.outputs.tag }}"
+          prev_tag="$(git tag --sort=-v:refname | grep -v "^${tag}$" | head -1 || true)"
+          if [ -n "$prev_tag" ]; then
+            range="${prev_tag}..HEAD"
+            range_label="自 ${prev_tag} 以来的全部提交"
+          else
+            range="HEAD"
+            range_label="自仓库首个提交以来的全部提交"
+          fi
+          {
+            echo "## ${range_label}"
+            echo
+            git log "$range" --pretty=format:'- %s (%h)'
+            echo
+            echo
+            echo "## 构建产物"
+            echo
+            ls dist | sed 's/^/- `/; s/$/`/'
+            echo
+            echo "> 本 Release 由 AtomGit Actions 构建，包含 Linux x64 / arm64；"
+            echo "> 其余平台产物见 GitHub Releases。"
+          } > notes.md
+          cat notes.md
+
+      - name: 创建 Release
+        run: |
+          set -euo pipefail
+          tag="${{ needs.prepare.outputs.tag }}"
+          ag-cli release create "$ATOMGIT_REPOSITORY" "$tag" \
+            --name "NoldOJ CLI $tag" \
+            --body-file notes.md \
+            --target "$ATOMGIT_SHA" \
+            --token "$ATOMGIT_TOKEN"
+
+      - name: 上传全部二进制
+        run: |
+          set -euo pipefail
+          tag="${{ needs.prepare.outputs.tag }}"
+          for f in dist/*; do
+            echo "上传 $f"
+            ag-cli release upload "$ATOMGIT_REPOSITORY" "$tag" "$f" \
+              --overwrite \
+              --token "$ATOMGIT_TOKEN"
+          done
